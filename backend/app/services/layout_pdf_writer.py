@@ -468,6 +468,35 @@ def _expanded_scan_rect(rect: fitz.Rect, page: fitz.Page) -> fitz.Rect:
     )
 
 
+def _expanded_scan_translation_rect(
+    block: TextBlock, page: fitz.Page, blocks: List[TextBlock]
+) -> fitz.Rect:
+    """Give OCR translations a usable line width without changing the page.
+
+    OCR boxes contain only the detected source glyphs.  Hindi/Marathi text is
+    often longer than the English line, so drawing into that narrow box makes
+    PyMuPDF reject the textbox and leaves the translated preview blank.  Use
+    the page's existing text column to the right and stop before the next OCR
+    line; this keeps the original artwork as the canvas while providing room
+    for Indic wrapping.
+    """
+    rect = fitz.Rect(block.rect)
+    next_y = min(
+        (
+            other.rect[1]
+            for other in blocks
+            if other.page_number == block.page_number
+            and other.rect[1] > rect.y1 + 1
+        ),
+        default=page.rect.height - 18,
+    )
+    left_margin = max(page.rect.x0, rect.x0 - 1.5)
+    right_margin = min(page.rect.x1 - 18, max(rect.x1 + 12, page.rect.x1 - 34))
+    top = max(page.rect.y0, rect.y0 - 1.0)
+    bottom = min(page.rect.height - 8, max(rect.y1 + 2.0, next_y - 1.5))
+    return fitz.Rect(left_margin, top, right_margin, bottom)
+
+
 def create_layout_preserved_pdf(
     source_pdf_path: str,
     blocks: List[TextBlock],
@@ -591,9 +620,15 @@ def create_layout_preserved_pdf(
             # modest vertical expansion before declaring the text missing.
             # This avoids the old behaviour where translated legal headings
             # simply disappeared when an Indic sentence was longer.
-            if result < 0 and not scan_overlay:
-                expanded_rect = _expanded_text_rect(page, rect, block.font_size)
+            if result < 0:
+                expanded_rect = (
+                    _expanded_scan_translation_rect(block, page, blocks)
+                    if scan_overlay
+                    else _expanded_text_rect(page, rect, block.font_size)
+                )
                 size = max(7.0, min(block.font_size * 0.88, 10.5))
+                if scan_overlay:
+                    size = max(8.0, size)
                 while size >= 6.75 and result < 0:
                     result = page.insert_textbox(
                         expanded_rect, translation,

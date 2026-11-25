@@ -1,4 +1,11 @@
-from app.services.layout_pdf_writer import TextBlock, coalesce_ocr_blocks, has_usable_layout
+import fitz
+
+from app.services.layout_pdf_writer import (
+    TextBlock,
+    _expanded_scan_translation_rect,
+    coalesce_ocr_blocks,
+    has_usable_layout,
+)
 
 
 def _block(page: int, text: str) -> TextBlock:
@@ -60,3 +67,15 @@ def test_line_coalescing_groups_indic_word_spans_without_zero_width_markers():
 
     assert len(merged) == 1
     assert merged[0].text == "मॉड्यूल 2 टेक्निकल"
+
+
+def test_scan_translation_rect_expands_narrow_ocr_box_for_hindi():
+    page = fitz.open().new_page(width=595, height=792)
+    block = TextBlock(0, (100, 100, 240, 112), "The title is", 9, (0, 0, 0), False)
+    following = TextBlock(0, (100, 120, 240, 132), "The author is", 9, (0, 0, 0), False)
+
+    rect = _expanded_scan_translation_rect(block, page, [block, following])
+
+    assert rect.width > 300
+    assert rect.height >= 14
+    assert rect.y1 < following.rect[1]
