@@ -1,0 +1,49 @@
+import fitz
+
+from app.services.sarvam_document_translation import (
+    create_page_subset,
+    detect_document_genre,
+    language_code,
+)
+
+
+def test_language_codes_are_bcp47():
+    assert language_code("Hindi") == "hi-IN"
+    assert language_code("gujarati") == "gu-IN"
+    assert language_code("en-IN") == "en-IN"
+
+
+def test_legal_document_is_classified_from_official_markers(tmp_path):
+    source = tmp_path / "notice.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((40, 60), "Government Department Notice under Section 77A")
+    document.save(source)
+    document.close()
+    assert detect_document_genre(str(source), "english") == "LEGAL"
+
+
+def test_non_legal_document_defaults_to_non_fiction(tmp_path):
+    source = tmp_path / "story.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((40, 60), "A short story about a family and a journey.")
+    document.save(source)
+    document.close()
+    assert detect_document_genre(str(source), "english") == "NON_FICTION"
+
+
+def test_page_subset_contains_only_requested_prefix(tmp_path):
+    source = tmp_path / "three-pages.pdf"
+    document = fitz.open()
+    for index in range(3):
+        page = document.new_page()
+        page.insert_text((40, 60), f"Page {index + 1}")
+    document.save(source)
+    document.close()
+    subset_path, created = create_page_subset(str(source), 2)
+    assert created is True
+    with fitz.open(subset_path) as subset:
+        assert subset.page_count == 2
+        assert "Page 1" in subset[0].get_text()
+        assert "Page 2" in subset[1].get_text()

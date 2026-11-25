@@ -41,6 +41,11 @@ from app.services.layout_pdf_writer import (
 )
 from app.services.discord_notifier import notify_discord, notify_pdf_upload, notify_preview_documents
 from app.services.sarvam_vision import extract_sarvam_vision_blocks, is_sarvam_vision_enabled
+from app.services.sarvam_document_translation import (
+    create_page_subset,
+    is_document_translation_enabled,
+    translate_pdf_sync,
+)
 from app.sarvam_wrapper import is_same_language
 from app import storage
 
@@ -635,6 +640,7 @@ async def translate_pdf(
     file: UploadFile = File(...),
     source_language: str = Form(...),
     target_language: str = Form(...),
+    mode: str = Form("formal"),
     session_id: str | None = Header(None, alias="X-Session-ID"),
 ):
     """
@@ -734,6 +740,7 @@ async def translate_pdf(
         session_id=session_id,
         source_language=source_language,
         target_language=target_language,
+        translation_style=mode,
         page_count=page_count,
         payment_required=page_count > FREE_PAGES_LIMIT,
         billable_characters=billable_characters,
@@ -768,7 +775,8 @@ async def translate_pdf(
         # stays untouched until the matching Razorpay order is verified.
         update_job(job_id, 0, "Creating your free one-page preview before payment...")
         background_tasks.add_task(
-            translate_pdf_task, job_id, input_path, source_language, target_language, FREE_PAGES_LIMIT
+            translate_pdf_task, job_id, input_path, source_language, target_language,
+            FREE_PAGES_LIMIT, False, mode,
         )
         return {
             "job_id": job_id,
@@ -779,7 +787,8 @@ async def translate_pdf(
         }
 
     background_tasks.add_task(
-        translate_pdf_task, job_id, input_path, source_language, target_language, FREE_PAGES_LIMIT
+        translate_pdf_task, job_id, input_path, source_language, target_language,
+        FREE_PAGES_LIMIT, False, mode,
     )
     return {
         "job_id": job_id,
@@ -861,6 +870,7 @@ async def start_verified_paid_translation(job_id: str, order_id: str) -> dict:
             job["target_language"],
             page_limit,
             True,
+            job.get("translation_style", "formal"),
         )
     )
     return {
@@ -1056,6 +1066,7 @@ async def translate_pdf_task(
     target_language: str,
     page_limit: int | None = FREE_PREVIEW_PAGE_LIMIT,
     is_paid_unlock: bool = False,
+    translation_style: str = "formal",
 ):
     """
     Background task for PDF translation with enhanced validation
@@ -1076,6 +1087,89 @@ async def translate_pdf_task(
         blank_page_count = 0
         with fitz.open(pdf_path) as source_document:
             total_pages = source_document.page_count
+
+        # Sarvam's whole-document translator is the high-fidelity path for
+        # paid and preview PDFs. It performs document-aware OCR/translation
+        # and exports the original format with layout preserved. For a page
+        # offer we submit only the purchased prefix, so the provider cannot
+        # process or bill locked pages. The existing local writer remains an
+        # explicit fallback if the optional service is disabled/unavailable.
+        if is_document_translation_enabled():
+            provider_input, is_subset = create_page_subset(pdf_path, page_limit)
+            provider_output = os.path.join(
+                OUTPUTS_DIR,
+                f"{job_id}_{'paid' if is_paid_unlock else 'preview'}_{page_limit}.pdf",
+            )
+            try:
+                update_job(job_id, 20, "Translating with Sarvam Document AI while preserving the original design...")
+                provider_result = await asyncio.to_thread(
+                    translate_pdf_sync,
+                    provider_input,
+                    provider_output,
+                    source_language,
+                    target_language,
+                    None,
+                )
+                if is_subset and os.path.exists(provider_input):
+                    os.remove(provider_input)
+                if page_limit is not None and total_pages > page_limit and not is_paid_unlock:
+                    append_payment_required_page(provider_output, total_pages)
+                with fitz.open(provider_output) as generated_document:
+                    generated_pages = generated_document.page_count
+                expected_pages = page_limit or total_pages
+                # A lock page is intentionally added only to the free preview.
+                minimum_pages = expected_pages + (1 if page_limit and total_pages > page_limit and not is_paid_unlock else 0)
+                if generated_pages < minimum_pages or (is_paid_unlock and generated_pages != expected_pages):
+                    raise RuntimeError(
+                        f"Sarvam output page count mismatch: expected {minimum_pages}, got {generated_pages}"
+                    )
+                if is_paid_unlock:
+                    set_job_metadata(job_id, generated_page_count=generated_pages, output_kind="paid_unlock")
+                output_storage_uri = _persist_artifact(
+                    provider_output, f"jobs/{job_id}/{os.path.basename(provider_output)}"
+                )
+                complete_job(job_id, provider_output)
+                if output_storage_uri:
+                    set_job_metadata(job_id, output_storage_uri=output_storage_uri)
+                job = get_job(job_id) or {}
+                quote = job.get("payment_quote") or calculate_payment(
+                    total_pages,
+                    int(job.get("billable_characters", 0)),
+                    job.get("page_characters"),
+                    job.get("pricing_basis", "detected"),
+                )
+                if page_limit is not None:
+                    asyncio.create_task(notify_preview_documents(
+                        job_id,
+                        pdf_path,
+                        provider_output,
+                        total_pages,
+                        max(0, total_pages - page_limit),
+                        float(quote.get("amount_inr", 0)),
+                        None,
+                    ))
+                else:
+                    asyncio.create_task(notify_discord("LipiTranslate translation complete", {
+                        "Job": job_id[:8],
+                        "Pages": total_pages,
+                        "Status": "Sarvam Document Translation PDF ready",
+                        "Provider": provider_result.get("provider", "Sarvam Document Translation"),
+                        "Genre": provider_result.get("genre", "NON_FICTION"),
+                    }))
+                logger.info(
+                    "✅ Sarvam Document Translation completed: %s (%s pages, genre=%s)",
+                    job_id, generated_pages, provider_result.get("genre"),
+                )
+                return
+            except Exception as provider_error:
+                if is_subset and os.path.exists(provider_input):
+                    os.remove(provider_input)
+                if os.path.exists(provider_output):
+                    os.remove(provider_output)
+                logger.warning(
+                    "Sarvam Document Translation unavailable for %s; using local layout fallback: %s",
+                    job_id, provider_error,
+                )
 
         # First try native PDF geometry. A scanned/image page has almost no
         # selectable text, so send it to Sarvam Vision before ever invoking

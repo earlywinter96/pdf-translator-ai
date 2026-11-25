@@ -156,6 +156,13 @@ Example `.env` configuration:
 
 ```env
 SARVAM_API_KEY=your_sarvam_api_key
+
+# Optional high-fidelity PDF translation. Uses Sarvam Document Translation
+# (layout-preserving PDF export) for preview/paid files and falls back to the
+# existing local layout writer if the provider is unavailable.
+SARVAM_DOCUMENT_TRANSLATION_ENABLED=false
+# Optional override: LEGAL, ACADEMIC, NON_FICTION, etc.
+SARVAM_DOCUMENT_GENRE=
 SARVAM_MODEL=sarvam-translate:v1
 GEMINI_API_KEY=your_gemini_api_key  # visualization only
 DEFAULT_TARGET_LANGUAGE=hi
