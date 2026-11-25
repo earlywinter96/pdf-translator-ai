@@ -49,6 +49,15 @@ def is_sarvam_vision_enabled() -> bool:
     return os.getenv("SARVAM_VISION_ENABLED", "false").lower() in {"1", "true", "yes"}
 
 
+def _document_parse_method(doc_ai: Any):
+    """Return Sarvam's current full-document OCR operation.
+
+    ``parse`` is the supported Document AI operation. ``digitise`` is kept
+    only for older SDKs already deployed in existing environments.
+    """
+    return getattr(doc_ai, "parse", None) or getattr(doc_ai, "digitise", None)
+
+
 def _value(value: Any, name: str, default: Any = None) -> Any:
     if isinstance(value, dict):
         return value.get(name, default)
@@ -192,7 +201,15 @@ def _vision_blocks_sync(pdf_path: str, source_language: str, max_pages: int | No
             partial.close()
             try:
                 with open(temp_path, "rb") as pdf_file:
-                    job = client.doc_ai.digitise(
+                    # Sarvam renamed the full-document OCR operation from
+                    # ``digitise`` to Document AI ``parse``. Prefer the
+                    # current API (which preserves reading order, layout and
+                    # tables) and keep the legacy method as a compatibility
+                    # fallback for older SDK deployments.
+                    parse_method = _document_parse_method(client.doc_ai)
+                    if parse_method is None:
+                        raise RuntimeError("Sarvam Document AI parse operation is unavailable")
+                    job = parse_method(
                         file=[(Path(pdf_path).name, pdf_file, "application/pdf")],
                         language=language,
                         output_format="json",
@@ -243,7 +260,10 @@ def _vision_blocks_sync(pdf_path: str, source_language: str, max_pages: int | No
                 for offset, metadata in enumerate(payloads):
                     if start + offset < document.page_count:
                         batch_blocks.extend(_blocks_from_metadata(metadata, document[start + offset], start + offset))
-                logger.info("Sarvam Vision job %s produced %s positioned blocks for pages %s-%s", job_id, len(batch_blocks), start + 1, end)
+                logger.info(
+                    "Sarvam Vision parse job %s produced %s positioned blocks for pages %s-%s",
+                    job_id, len(batch_blocks), start + 1, end,
+                )
                 all_blocks.extend(batch_blocks)
             except Exception as exc:
                 logger.warning("Sarvam Vision OCR failed for pages %s-%s: %s", start + 1, end, exc)

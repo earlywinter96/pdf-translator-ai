@@ -116,7 +116,12 @@ def _is_artwork_heavy_scan(pdf_path: str, page_limit: int | None) -> bool:
                 for image in page.get_images(full=True):
                     for image_rect in page.get_image_rects(image[0]):
                         image_area += (image_rect & page.rect).get_area()
-                if image_area / max(page.rect.get_area(), 1.0) >= 0.75:
+                # Some scanner/export tools encode the page artwork as
+                # hundreds of vector paths instead of one full-page image.
+                # Those pages have the same sparse native text problem and
+                # need the coordinate-OCR route as well.
+                vector_artwork = len(page.get_drawings()) >= 50
+                if image_area / max(page.rect.get_area(), 1.0) >= 0.75 or vector_artwork:
                     logger.info(
                         "Artwork-heavy image page %s selected for artwork-safe OCR overlay (native_chars=%s)",
                         index + 1, native_chars,
