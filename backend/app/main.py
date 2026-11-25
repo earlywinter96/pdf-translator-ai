@@ -45,6 +45,7 @@ from app.services.sarvam_document_translation import (
     create_page_subset,
     is_document_translation_enabled,
     translate_pdf_sync,
+    validate_rendered_output,
 )
 from app.sarvam_wrapper import is_same_language
 from app import storage
@@ -1110,6 +1111,9 @@ async def translate_pdf_task(
                     target_language,
                     None,
                 )
+                # Validate against the exact subset sent to Sarvam before
+                # deleting that temporary input.
+                validate_rendered_output(provider_input, provider_output)
                 if is_subset and os.path.exists(provider_input):
                     os.remove(provider_input)
                 if page_limit is not None and total_pages > page_limit and not is_paid_unlock:

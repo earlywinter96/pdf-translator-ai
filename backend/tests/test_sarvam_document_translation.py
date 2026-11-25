@@ -4,6 +4,7 @@ from app.services.sarvam_document_translation import (
     create_page_subset,
     detect_document_genre,
     language_code,
+    validate_rendered_output,
 )
 
 
@@ -47,3 +48,23 @@ def test_page_subset_contains_only_requested_prefix(tmp_path):
         assert subset.page_count == 2
         assert "Page 1" in subset[0].get_text()
         assert "Page 2" in subset[1].get_text()
+
+
+def test_render_validation_rejects_blank_translation(tmp_path):
+    source = tmp_path / "source.pdf"
+    output = tmp_path / "output.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((40, 60), "This page contains visible source content " * 4)
+    document.save(source)
+    document.close()
+    blank = fitz.open()
+    blank.new_page()
+    blank.save(output)
+    blank.close()
+    try:
+        validate_rendered_output(str(source), str(output))
+    except RuntimeError as error:
+        assert "lost visible content" in str(error)
+    else:
+        raise AssertionError("blank provider output should be rejected")

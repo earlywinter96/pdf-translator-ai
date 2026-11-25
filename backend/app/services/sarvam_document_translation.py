@@ -92,6 +92,46 @@ def create_page_subset(pdf_path: str, page_limit: int | None) -> tuple[str, bool
     return temp_path, True
 
 
+def _page_ink_ratio(page: fitz.Page) -> float:
+    """Estimate visible page coverage without relying on extractable text.
+
+    Many Indian PDFs contain outlined glyphs or rasterized text, so a text
+    length check alone cannot detect an export that silently dropped content.
+    A small grayscale render gives us a cheap, renderer-independent signal.
+    """
+    pixmap = page.get_pixmap(matrix=fitz.Matrix(0.2, 0.2), colorspace=fitz.csGRAY, alpha=False)
+    samples = pixmap.samples
+    if not samples:
+        return 0.0
+    # Ignore near-white paper; count anti-aliased text, lines, and artwork.
+    return sum(1 for value in samples if value < 245) / len(samples)
+
+
+def validate_rendered_output(source_path: str, output_path: str) -> None:
+    """Reject provider PDFs that lost most visible source content.
+
+    Sarvam can return a technically valid PDF with the page count intact but
+    with vector/raster text missing.  Falling back is safer than presenting a
+    blank or partial translation to a paying customer.
+    """
+    with fitz.open(source_path) as source, fitz.open(output_path) as output:
+        if output.page_count != source.page_count:
+            raise RuntimeError(
+                f"translated PDF page count mismatch: expected {source.page_count}, got {output.page_count}"
+            )
+        for index, (source_page, output_page) in enumerate(zip(source, output), start=1):
+            source_ratio = _page_ink_ratio(source_page)
+            output_ratio = _page_ink_ratio(output_page)
+            # Blank/near-blank source pages are valid. For content-bearing
+            # pages, the export must retain a meaningful fraction of visible
+            # ink even when translated line wrapping changes.
+            if source_ratio >= 0.01 and output_ratio < max(0.005, source_ratio * 0.25):
+                raise RuntimeError(
+                    f"translated PDF page {index} lost visible content "
+                    f"(source coverage={source_ratio:.3f}, output={output_ratio:.3f})"
+                )
+
+
 def _headers(api_key: str) -> dict[str, str]:
     return {"api-subscription-key": api_key, "Content-Type": "application/json"}
 
