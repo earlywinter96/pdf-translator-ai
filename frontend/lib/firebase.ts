@@ -13,10 +13,20 @@ const firebaseConfig = {
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || process.env.NXT_PUBLIC_FIREBASE_PROJECT_ID || "",
 };
 
-if (!firebaseConfig.apiKey || !firebaseConfig.authDomain || !firebaseConfig.projectId) {
-  throw new Error("Firebase configuration is missing. Set NEXT_PUBLIC_FIREBASE_API_KEY, NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN, and NEXT_PUBLIC_FIREBASE_PROJECT_ID.");
-}
+export const firebaseConfigError =
+  !firebaseConfig.apiKey || !firebaseConfig.authDomain || !firebaseConfig.projectId
+    ? "Firebase sign-in is not configured on this deployment. Please contact support."
+    : "";
 
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+// Keep the module loadable during a deployment that is missing its public
+// Firebase variables. EnterpriseAccess displays firebaseConfigError instead
+// of crashing the entire page; a configured deployment uses the real values.
+const runtimeConfig = {
+  apiKey: firebaseConfig.apiKey || "not-configured",
+  authDomain: firebaseConfig.authDomain || "not-configured.firebaseapp.com",
+  projectId: firebaseConfig.projectId || "not-configured",
+};
+
+const app = getApps().length ? getApp() : initializeApp(runtimeConfig);
 export const firebaseAuth = getAuth(app);
 

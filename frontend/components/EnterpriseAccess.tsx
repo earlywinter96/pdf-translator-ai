@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
-import { firebaseAuth } from "@/lib/firebase";
+import { firebaseAuth, firebaseConfigError } from "@/lib/firebase";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "https://lipitranslate-api-500686400179.us-central1.run.app";
 
@@ -13,28 +13,39 @@ export default function EnterpriseAccess() {
   const [registered, setRegistered] = useState(false);
   const [ownerPreview, setOwnerPreview] = useState(false);
 
-  useEffect(() => onAuthStateChanged(firebaseAuth, async (nextUser) => {
-    setUser(nextUser);
-    setLoading(false);
-    if (!nextUser) return;
-    try {
-      const token = await nextUser.getIdToken();
-      const response = await fetch(`${API_BASE}/api/enterprise/waitlist`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ source: "enterprise_page" }),
-      });
-      if (!response.ok) throw new Error("Your sign-in worked, but enterprise registration is temporarily unavailable.");
-      const registration = await response.json() as { owner_preview?: boolean };
-      setOwnerPreview(registration.owner_preview === true);
-      setRegistered(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Enterprise registration is temporarily unavailable.");
+  useEffect(() => {
+    if (firebaseConfigError) {
+      setError(firebaseConfigError);
+      setLoading(false);
+      return;
     }
-  }), []);
+    return onAuthStateChanged(firebaseAuth, async (nextUser) => {
+      setUser(nextUser);
+      setLoading(false);
+      if (!nextUser) return;
+      try {
+        const token = await nextUser.getIdToken();
+        const response = await fetch(`${API_BASE}/api/enterprise/waitlist`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ source: "enterprise_page" }),
+        });
+        if (!response.ok) throw new Error("Your sign-in worked, but enterprise registration is temporarily unavailable.");
+        const registration = await response.json() as { owner_preview?: boolean };
+        setOwnerPreview(registration.owner_preview === true);
+        setRegistered(true);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Enterprise registration is temporarily unavailable.");
+      }
+    });
+  }, []);
 
   const signIn = async () => {
     setError("");
+    if (firebaseConfigError) {
+      setError(firebaseConfigError);
+      return;
+    }
     setLoading(true);
     try {
       await signInWithPopup(firebaseAuth, new GoogleAuthProvider());
