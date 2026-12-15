@@ -48,7 +48,11 @@ export default function EnterpriseAccess() {
     }
     setLoading(true);
     try {
-      await signInWithPopup(firebaseAuth, new GoogleAuthProvider());
+      const provider = new GoogleAuthProvider();
+      // Always show Google's account chooser so users are not silently tied
+      // to whichever account happens to be active in the browser.
+      provider.setCustomParameters({ prompt: "select_account" });
+      await signInWithPopup(firebaseAuth, provider);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Google sign-in could not be completed.");
       setLoading(false);
