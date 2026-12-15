@@ -67,6 +67,39 @@ from app.payment.payment_config import calculate_payment, FREE_PAGES_LIMIT
 from app.payment.payment_service import get_payment_status, is_payment_verified
 from app.payment.payment_session import create_session, get_session, add_job_to_session
 
+# Firebase Admin is initialized lazily so local development continues to work
+# without a service-account file. Cloud Run uses its attached service account
+# (Application Default Credentials) for token verification and Firestore.
+_firebase_admin_app = None
+
+
+def _firebase_services():
+    """Return Firebase Auth and Firestore clients when configured."""
+    global _firebase_admin_app
+    try:
+        import firebase_admin
+        from firebase_admin import auth as firebase_auth, firestore
+        if _firebase_admin_app is None:
+            _firebase_admin_app = firebase_admin.initialize_app()
+        return firebase_auth, firestore.client()
+    except Exception as error:
+        logger.warning("Firebase enterprise services unavailable: %s", error)
+        return None, None
+
+
+async def _require_firebase_user(authorization: str | None):
+    """Verify a Firebase ID token and return its claims."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Google sign-in is required")
+    firebase_auth, _ = _firebase_services()
+    if firebase_auth is None:
+        raise HTTPException(status_code=503, detail="Enterprise sign-in is temporarily unavailable")
+    token = authorization.split(" ", 1)[1].strip()
+    try:
+        return firebase_auth.verify_id_token(token)
+    except Exception:
+        raise HTTPException(status_code=401, detail="Enterprise sign-in expired; please sign in again")
+
 # Load environment variables
 load_dotenv()
 
@@ -312,6 +345,51 @@ class SiteErrorEvent(BaseModel):
     error: str
     context: str = "client"
     page: str = "unknown"
+
+
+class EnterpriseWaitlistRequest(BaseModel):
+    source: str = Field(default="enterprise", max_length=40)
+
+
+@app.post("/api/enterprise/waitlist")
+async def register_enterprise_waitlist(
+    payload: EnterpriseWaitlistRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Register an authenticated Google user for the Enterprise launch.
+
+    The browser never decides access on its own: Firebase verifies the ID
+    token here, and the owner preview flag is calculated from verified claims.
+    Firestore is the durable waitlist, using Cloud Run's service account.
+    """
+    claims = await _require_firebase_user(authorization)
+    email = (claims.get("email") or "").strip().lower()
+    if not email:
+        raise HTTPException(status_code=400, detail="A Google email address is required")
+
+    _, firestore_client = _firebase_services()
+    if firestore_client is None:
+        raise HTTPException(status_code=503, detail="Enterprise registration is temporarily unavailable")
+
+    from datetime import datetime, timezone
+    user_id = str(claims.get("uid") or "")
+    record = {
+        "uid": user_id,
+        "email": email,
+        "display_name": (claims.get("name") or "")[:160],
+        "photo_url": (claims.get("picture") or "")[:500],
+        "source": payload.source,
+        "owner_preview": email == "lipitranslate.general@gmail.com",
+        "updated_at": datetime.now(timezone.utc),
+    }
+    # Use uid as the document key so repeat sign-ins update one record rather
+    # than creating duplicate launch-invite entries.
+    firestore_client.collection("enterprise_waitlist").document(user_id).set(record, merge=True)
+    return {
+        "registered": True,
+        "owner_preview": record["owner_preview"],
+        "plans_status": "coming_soon",
+    }
 
 
 SITE_INTERACTION_LABELS = {

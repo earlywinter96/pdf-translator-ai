@@ -59,6 +59,18 @@ export default function HomePage() {
               <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition" />
             </Link>
           </div>
+
+          {/* Production enterprise access entry point. */}
+          <a
+            href="/enterprise"
+            className="mx-auto mt-5 flex max-w-xl items-center justify-between rounded-xl border border-cyan-400/20 bg-cyan-400/5 px-5 py-3 text-left transition hover:border-cyan-300/50 hover:bg-cyan-400/10"
+          >
+            <span>
+              <span className="block text-sm font-semibold text-white">LipiTranslate.in Enterprise access</span>
+              <span className="block text-xs text-gray-400">Sign in to view plans and team translation credits</span>
+            </span>
+            <span className="ml-4 text-cyan-300">↗</span>
+          </a>
         </div>
 
         {/* Feature Grid */}

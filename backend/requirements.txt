@@ -51,3 +51,4 @@ langdetect
 pytesseract
 google-genai==0.3.0
 google-cloud-storage>=2.18.0
+firebase-admin>=6.6.0
