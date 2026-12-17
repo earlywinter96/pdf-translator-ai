@@ -396,6 +396,7 @@ async def register_enterprise_waitlist(
     return {
         "registered": True,
         "email_stored": True,
+        "email": email,
         "owner_preview": record["owner_preview"],
         "plans_status": "coming_soon",
     }

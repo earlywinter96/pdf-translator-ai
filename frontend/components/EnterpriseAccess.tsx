@@ -14,6 +14,7 @@ export default function EnterpriseAccess() {
   const [error, setError] = useState("");
   const [registered, setRegistered] = useState(false);
   const [ownerPreview, setOwnerPreview] = useState(false);
+  const [registeredEmail, setRegisteredEmail] = useState("");
 
   useEffect(() => {
     if (firebaseConfigError) {
@@ -42,8 +43,9 @@ export default function EnterpriseAccess() {
           }
           throw new Error(detail);
         }
-        const registration = await response.json() as { owner_preview?: boolean };
+        const registration = await response.json() as { owner_preview?: boolean; email?: string };
         setOwnerPreview(registration.owner_preview === true);
+        setRegisteredEmail(registration.email?.trim() || nextUser.email?.trim() || "");
         setRegistered(true);
         setError("");
         if (registration.owner_preview === true) {
@@ -95,7 +97,8 @@ export default function EnterpriseAccess() {
       <h2 className="font-semibold text-amber-100">{registered ? "Thanks for signing up!" : "Saving your Enterprise interest…"}</h2>
       <p className="mt-2 text-sm text-gray-400">{registered ? "Your email has been stored. We’ll notify you when Enterprise plans are live." : "Registering your email for the launch invitation…"}</p>
       <label className="mt-5 block text-left text-xs font-semibold uppercase tracking-[0.16em] text-cyan-200" htmlFor="enterprise-email">Launch email</label>
-      <input id="enterprise-email" className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm text-gray-200" value={user.email ?? ""} readOnly />
+      <input id="enterprise-email" className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm text-gray-200" value={registeredEmail || user.email || "Email unavailable"} readOnly aria-describedby="enterprise-email-help" />
+      <p id="enterprise-email-help" className="mt-2 text-xs text-gray-500">This is the Google account we’ll use for the Enterprise launch invitation.</p>
       {error && <p className="mt-3 text-sm text-rose-300" role="alert">{error}</p>}
     </div>
   </div>;
