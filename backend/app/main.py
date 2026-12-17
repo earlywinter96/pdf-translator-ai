@@ -39,7 +39,7 @@ from app.services.layout_pdf_writer import (
     extract_text_blocks,
     has_usable_layout,
 )
-from app.services.discord_notifier import notify_discord, notify_pdf_upload, notify_preview_documents
+from app.services.discord_notifier import notify_discord, notify_pdf_upload, notify_preview_documents, notify_telegram
 from app.services.sarvam_vision import extract_sarvam_vision_blocks, is_sarvam_vision_enabled
 from app.services.sarvam_document_translation import (
     create_page_subset,
@@ -385,8 +385,17 @@ async def register_enterprise_waitlist(
     # Use uid as the document key so repeat sign-ins update one record rather
     # than creating duplicate launch-invite entries.
     firestore_client.collection("enterprise_waitlist").document(user_id).set(record, merge=True)
+    # Routine signup notifications belong in Telegram; failures must never
+    # block the authenticated response or the owner preview redirect.
+    asyncio.create_task(notify_telegram("LipiTranslate Enterprise signup", {
+        "Email": email,
+        "Source": payload.source,
+        "Owner preview": "Yes" if record["owner_preview"] else "No",
+        "Status": "Email stored for launch updates",
+    }))
     return {
         "registered": True,
+        "email_stored": True,
         "owner_preview": record["owner_preview"],
         "plans_status": "coming_soon",
     }

@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
 import { firebaseAuth, firebaseConfigError } from "@/lib/firebase";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "https://lipitranslate-api-500686400179.us-central1.run.app";
 
 export default function EnterpriseAccess() {
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -30,15 +32,28 @@ export default function EnterpriseAccess() {
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: JSON.stringify({ source: "enterprise_page" }),
         });
-        if (!response.ok) throw new Error("Your sign-in worked, but enterprise registration is temporarily unavailable.");
+        if (!response.ok) {
+          let detail = "Enterprise registration is temporarily unavailable.";
+          try {
+            const failure = await response.json() as { detail?: string };
+            if (failure.detail) detail = failure.detail;
+          } catch {
+            // Keep the friendly fallback when the API does not return JSON.
+          }
+          throw new Error(detail);
+        }
         const registration = await response.json() as { owner_preview?: boolean };
         setOwnerPreview(registration.owner_preview === true);
         setRegistered(true);
+        setError("");
+        if (registration.owner_preview === true) {
+          router.replace("/enterprise/plans");
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Enterprise registration is temporarily unavailable.");
       }
     });
-  }, []);
+  }, [router]);
 
   const signIn = async () => {
     setError("");
@@ -76,7 +91,13 @@ export default function EnterpriseAccess() {
       <div><div className="text-xs font-semibold tracking-[0.2em] text-cyan-300">SIGNED IN</div><h1 className="mt-2 text-3xl font-semibold text-white">Welcome to Enterprise access.</h1><p className="mt-2 text-gray-400">{user.email}</p></div>
       <button onClick={() => signOut(firebaseAuth)} className="rounded-lg border border-gray-700 px-4 py-2 text-sm text-gray-300 hover:border-cyan-400/50">Sign out</button>
     </div>
-    <div className="mt-8 rounded-xl border border-amber-300/20 bg-amber-300/5 p-5"><h2 className="font-semibold text-amber-100">Enterprise plans are coming soon</h2><p className="mt-2 text-sm text-gray-400">{registered ? "Your email is registered for the launch invitation. We will contact you when Enterprise plans are ready." : "Registering your email for the launch invitation…"}</p>{ownerPreview && <p className="mt-3 text-sm font-medium text-cyan-200">Owner preview access is enabled for this account.</p>}{error && <p className="mt-3 text-sm text-rose-300" role="alert">{error}</p>}</div>
+    <div className="mt-8 rounded-xl border border-amber-300/20 bg-amber-300/5 p-5">
+      <h2 className="font-semibold text-amber-100">{registered ? "Thanks for signing up!" : "Saving your Enterprise interest…"}</h2>
+      <p className="mt-2 text-sm text-gray-400">{registered ? "Your email has been stored. We’ll notify you when Enterprise plans are live." : "Registering your email for the launch invitation…"}</p>
+      <label className="mt-5 block text-left text-xs font-semibold uppercase tracking-[0.16em] text-cyan-200" htmlFor="enterprise-email">Launch email</label>
+      <input id="enterprise-email" className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm text-gray-200" value={user.email ?? ""} readOnly />
+      {error && <p className="mt-3 text-sm text-rose-300" role="alert">{error}</p>}
+    </div>
   </div>;
 }
 
