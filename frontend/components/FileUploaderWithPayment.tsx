@@ -55,6 +55,7 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
   const [detectedLanguage, setDetectedLanguage] = useState<string | null>(null);
   const [detectingLanguage, setDetectingLanguage] = useState(false);
   const [translationMode, setTranslationMode] = useState("formal");
+  const [privacyConsent, setPrivacyConsent] = useState(false);
   
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,6 +121,10 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
       setError('Please select a PDF file');
       return;
     }
+    if (!privacyConsent) {
+      setError('Please read and accept the Privacy Policy before uploading a PDF.');
+      return;
+    }
     setIsUploading(true);
     setError(null);
 
@@ -137,6 +142,7 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
         target_language: targetLanguage,
         mode: translationMode,
         session_id: sessionId ?? undefined,
+        privacy_consent: privacyConsent,
       });
 
       if (result.status === "processing_preview") {
@@ -392,6 +398,19 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
         Best results with digital PDFs. Scanned or image-only documents use the compatible text-output mode.
       </p>
 
+      <label className="flex items-start gap-3 rounded-lg border border-white/10 bg-white/5 p-4 text-left text-sm text-gray-300">
+        <input
+          type="checkbox"
+          checked={privacyConsent}
+          onChange={(event) => setPrivacyConsent(event.target.checked)}
+          className="mt-1 h-4 w-4 accent-cyan-500"
+        />
+        <span>
+          I agree that LipiTranslate may temporarily process this PDF and extracted text to provide translation and OCR. I have read the{" "}
+          <a href="/privacy" target="_blank" rel="noreferrer" className="text-cyan-300 underline underline-offset-2">Privacy Policy</a>.
+        </span>
+      </label>
+
       {/* Error Message */}
       {error && (
         <div className="rounded-lg bg-red-500/10 border border-red-500/30 p-4 flex items-start gap-3">
@@ -403,7 +422,7 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
       {/* Translate Button */}
       <button
         onClick={handleTranslate}
-        disabled={!file || isUploading || sameLanguage}
+        disabled={!file || !privacyConsent || isUploading || sameLanguage}
         className="w-full py-4 rounded-xl font-semibold text-white
           bg-gradient-to-r from-indigo-600 to-cyan-600
           hover:from-indigo-500 hover:to-cyan-500

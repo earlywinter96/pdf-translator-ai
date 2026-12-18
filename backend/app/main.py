@@ -10,6 +10,7 @@ import logging
 import asyncio
 import re
 import time
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException, BackgroundTasks, Request, Header
 from fastapi.responses import FileResponse, JSONResponse
@@ -730,6 +731,7 @@ async def translate_pdf(
     source_language: str = Form(...),
     target_language: str = Form(...),
     mode: str = Form("formal"),
+    privacy_consent: str = Form(""),
     session_id: str | None = Header(None, alias="X-Session-ID"),
 ):
     """
@@ -756,6 +758,9 @@ async def translate_pdf(
             raise HTTPException(401, "Translation session expired. Please refresh and try again.")
     else:
         session_id = create_session()
+
+    if privacy_consent.strip().lower() != "true":
+        raise HTTPException(400, "Please accept the Privacy Policy before uploading a PDF.")
 
     client_key = (request.headers.get("x-forwarded-for", "").split(",", 1)[0].strip()
                   or (request.client.host if request.client else "unknown"))
@@ -836,6 +841,9 @@ async def translate_pdf(
         page_characters=page_characters,
         pricing_basis=pricing_basis,
         payment_quote=quote,
+        privacy_consent=True,
+        privacy_consent_at=datetime.now(timezone.utc).isoformat(),
+        privacy_policy_version="2026-01",
     )
     
     logger.info(f"📤 Translation job created: {job_id}")

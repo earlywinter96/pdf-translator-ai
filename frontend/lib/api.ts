@@ -74,6 +74,7 @@ export interface TranslationRequest {
   target_language: string;  // e.g., "english", "hindi"
   mode?: string;           // "general" | "formal" | "casual"
   session_id?: string;
+  privacy_consent?: boolean;
 }
 
 export async function uploadPDFForTranslation({
@@ -82,12 +83,14 @@ export async function uploadPDFForTranslation({
   target_language,
   mode = "general",
   session_id,
+  privacy_consent,
 }: TranslationRequest) {
   const fd = new FormData();
   fd.append("file", file);
   fd.append("source_language", source_language);
   fd.append("target_language", target_language);
   fd.append("mode", mode);
+  fd.append("privacy_consent", privacy_consent ? "true" : "false");
 
   console.log('📤 Uploading PDF for translation:', {
     filename: file.name,
