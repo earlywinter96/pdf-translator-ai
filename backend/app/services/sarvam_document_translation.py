@@ -168,12 +168,31 @@ def translate_pdf_sync(
     genre = detect_document_genre(pdf_path, source_language)
     requested_style = str(style or "").strip().lower()
     style_guidelines = os.getenv("SARVAM_DOCUMENT_STYLE_GUIDELINES", "").strip()
+    # Keep the style choice in the provider request.  These instructions are
+    # deliberately lightweight: they improve register and preservation
+    # without adding a second Document AI job for ordinary PDFs.
     if requested_style == "formal" or genre == "LEGAL":
         genre = "LEGAL" if genre == "LEGAL" else "NON_FICTION"
         style_guidelines = (
             "Translate in a formal, precise, official register. Preserve names, "
             "dates, reference numbers, headings, seals, tables, and legal terms. "
             "Do not summarize, omit, or invent content. Preserve the source layout."
+            + (f" {style_guidelines}" if style_guidelines else "")
+        )
+    elif requested_style == "general":
+        style_guidelines = (
+            "Translate clearly for students and general readers. Preserve every "
+            "heading, paragraph, list, table, equation, note, page number, and "
+            "diagram label. Do not summarize, omit, or invent content. Preserve "
+            "the source layout and readable text size."
+            + (f" {style_guidelines}" if style_guidelines else "")
+        )
+    elif requested_style == "casual":
+        style_guidelines = (
+            "Use natural, easy-to-read language suitable for informal books and "
+            "personal notes. Preserve the complete meaning, headings, lists, "
+            "tables, page structure, and all visible labels. Do not summarize or "
+            "omit content, and preserve the source layout."
             + (f" {style_guidelines}" if style_guidelines else "")
         )
     payload: dict[str, Any] = {

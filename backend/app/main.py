@@ -1205,7 +1205,7 @@ async def translate_pdf_task(
                     provider_output,
                     source_language,
                     target_language,
-                    None,
+                    translation_style,
                 )
                 # Validate against the exact subset sent to Sarvam before
                 # deleting that temporary input.

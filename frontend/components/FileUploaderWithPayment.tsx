@@ -343,6 +343,17 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
               Casual
             </button>
           </div>
+          <p className="text-xs text-gray-400" role="note">
+            {translationMode === "formal" &&
+              "Best for legal, government and official documents. Sarvam preserves names, dates, seals, tables and formal wording."}
+            {translationMode === "general" &&
+              "Best for textbooks, student books and study notes. Sarvam preserves headings, lists, tables and readable structure."}
+            {translationMode === "casual" &&
+              "Best for informal books and personal notes. Sarvam uses natural, easy-to-read language while preserving the full layout."}
+          </p>
+          <p className="text-[11px] text-cyan-200/70">
+            Sarvam’s OCR/layout parsing is added only for scanned or low-text PDFs; ordinary PDFs use the faster direct document-translation path.
+          </p>
         </div>
       </div>
 
