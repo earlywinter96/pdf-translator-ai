@@ -87,6 +87,21 @@ export default function RootLayout({
       <body
         className={`${inter.variable} bg-[#020617] text-gray-200 antialiased`}
       >
+        {/* Google Tag Manager / Google Analytics container */}
+        <Script
+          id="google-tag-manager"
+          src="https://www.googletagmanager.com/gtm.js?id=GTM-56C75HQ3"
+          strategy="afterInteractive"
+        />
+        <Script
+          id="google-tag-data-layer"
+          strategy="afterInteractive"
+        >
+          {`window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());`}
+        </Script>
+
         {/* Razorpay SDK */}
         <Script
           src="https://checkout.razorpay.com/v1/checkout.js"
