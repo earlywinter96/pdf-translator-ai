@@ -307,6 +307,53 @@ class SiteErrorEvent(BaseModel):
     page: str = "unknown"
 
 
+from app import enterprise_otp
+
+
+@app.get("/api/enterprise/auth/options")
+def enterprise_auth_options():
+    return {"email_otp": enterprise_otp.enabled()}
+
+
+def _otp_services():
+    if not enterprise_otp.enabled():
+        raise HTTPException(404, "Email sign-in is unavailable")
+    auth, db = _firebase_services()
+    if auth is None or db is None:
+        raise HTTPException(503, "Email sign-in is temporarily unavailable")
+    return auth, db
+
+
+@app.post("/api/enterprise/auth/code")
+def enterprise_code(body: enterprise_otp.Address):
+    _, db = _otp_services()
+    return enterprise_otp.issue(db, enterprise_otp.normalize(body.email))
+
+
+@app.post("/api/enterprise/auth/verify")
+def enterprise_verify(body: enterprise_otp.Verification):
+    auth, db = _otp_services()
+    return JSONResponse(enterprise_otp.verify(db, auth, enterprise_otp.normalize(body.email), body.code),
+                        headers={"Cache-Control": "no-store"})
+
+
+def _enterprise_owner(claims: dict) -> bool:
+    return (
+        claims.get("email_verified") is True
+        and (claims.get("email") or "").strip().lower() == "lipitranslate.general@gmail.com"
+    )
+
+
+@app.get("/api/enterprise/plans")
+async def enterprise_plans(authorization: str | None = Header(default=None)):
+    from app.payment.enterprise import preview_catalog
+
+    claims = await _require_firebase_user(authorization)
+    if not _enterprise_owner(claims):
+        raise HTTPException(status_code=403, detail="Enterprise plans are coming soon")
+    return JSONResponse(content=preview_catalog(), headers={"Cache-Control": "private, no-store"})
+
+
 class EnterpriseWaitlistRequest(BaseModel):
     source: str = Field(default="enterprise", max_length=40)
 
@@ -324,8 +371,8 @@ async def register_enterprise_waitlist(
     """
     claims = await _require_firebase_user(authorization)
     email = (claims.get("email") or "").strip().lower()
-    if not email:
-        raise HTTPException(status_code=400, detail="A Google email address is required")
+    if not email or claims.get("email_verified") is not True:
+        raise HTTPException(status_code=403, detail="A verified email address is required")
 
     _, firestore_client = _firebase_services()
     if firestore_client is None:
@@ -339,7 +386,7 @@ async def register_enterprise_waitlist(
         "display_name": (claims.get("name") or "")[:160],
         "photo_url": (claims.get("picture") or "")[:500],
         "source": payload.source,
-        "owner_preview": email == "lipitranslate.general@gmail.com",
+        "owner_preview": _enterprise_owner(claims),
         "updated_at": datetime.now(timezone.utc),
     }
     # Use uid as the document key so repeat sign-ins update one record rather
@@ -359,6 +406,7 @@ async def register_enterprise_waitlist(
         "email": email,
         "owner_preview": record["owner_preview"],
         "plans_status": "coming_soon",
+        "preview_available": record["owner_preview"],
     }
 
 

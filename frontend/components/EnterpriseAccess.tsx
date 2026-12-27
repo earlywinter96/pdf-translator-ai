@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
 import { firebaseAuth, firebaseConfigError } from "@/lib/firebase";
 
+import EnterpriseEmail from "./EnterpriseEmail";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "https://lipitranslate-api-500686400179.us-central1.run.app";
 
 export default function EnterpriseAccess() {
@@ -13,7 +15,6 @@ export default function EnterpriseAccess() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [registered, setRegistered] = useState(false);
-  const [ownerPreview, setOwnerPreview] = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState("");
 
   useEffect(() => {
@@ -24,6 +25,9 @@ export default function EnterpriseAccess() {
     }
     return onAuthStateChanged(firebaseAuth, async (nextUser) => {
       setUser(nextUser);
+      setRegistered(false);
+      setRegisteredEmail("");
+      setError("");
       setLoading(false);
       if (!nextUser) return;
       try {
@@ -43,12 +47,12 @@ export default function EnterpriseAccess() {
           }
           throw new Error(detail);
         }
-        const registration = await response.json() as { owner_preview?: boolean; email?: string };
-        setOwnerPreview(registration.owner_preview === true);
+        const registration = await response.json() as { owner_preview?: boolean; preview_available?: boolean; email?: string };
+        if (firebaseAuth.currentUser !== nextUser) return;
         setRegisteredEmail(registration.email?.trim() || nextUser.email?.trim() || "");
         setRegistered(true);
         setError("");
-        if (registration.owner_preview === true) {
+        if (registration.owner_preview === true && registration.preview_available === true) {
           router.replace("/enterprise/plans");
         }
       } catch (err) {
@@ -71,7 +75,7 @@ export default function EnterpriseAccess() {
       provider.setCustomParameters({ prompt: "select_account" });
       await signInWithPopup(firebaseAuth, provider);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Google sign-in could not be completed.");
+      if (!(err instanceof Error && /popup-closed-by-user|user-cancelled/.test(err.message))) setError("Google sign-in could not be completed. Please try again.");
       setLoading(false);
     }
   };
@@ -81,9 +85,10 @@ export default function EnterpriseAccess() {
   if (!user) {
     return <div className="rounded-2xl border border-cyan-400/20 bg-slate-900/70 p-8 text-center shadow-2xl shadow-cyan-950/20">
       <div className="mb-3 text-xs font-semibold tracking-[0.2em] text-cyan-300">ENTERPRISE ACCESS</div>
-      <h1 className="text-3xl font-semibold text-white">Sign in with Google</h1>
+      <h1 className="text-3xl font-semibold text-white">Sign in or create an account</h1>
       <p className="mx-auto mt-3 max-w-lg text-gray-400">Sign in to register your interest in LipiTranslate.in Enterprise. Plans are coming soon.</p>
       <button onClick={signIn} className="mt-7 rounded-xl bg-white px-6 py-3 font-semibold text-slate-900 transition hover:bg-cyan-50">Continue with Google</button>
+      {!firebaseConfigError && <EnterpriseEmail api={API_BASE} />}
       {error && <p className="mt-4 text-sm text-rose-300" role="alert">{error}</p>}
     </div>;
   }
@@ -98,7 +103,7 @@ export default function EnterpriseAccess() {
       <p className="mt-2 text-sm text-gray-400">{registered ? "Your email has been stored. We’ll notify you when Enterprise plans are live." : "Registering your email for the launch invitation…"}</p>
       <label className="mt-5 block text-left text-xs font-semibold uppercase tracking-[0.16em] text-cyan-200" htmlFor="enterprise-email">Launch email</label>
       <input id="enterprise-email" className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm text-gray-200" value={registeredEmail || user.email || "Email unavailable"} readOnly aria-describedby="enterprise-email-help" />
-      <p id="enterprise-email-help" className="mt-2 text-xs text-gray-500">This is the Google account we’ll use for the Enterprise launch invitation.</p>
+      <p id="enterprise-email-help" className="mt-2 text-xs text-gray-500">This is the email address we’ll use for the Enterprise launch invitation.</p>
       {error && <p className="mt-3 text-sm text-rose-300" role="alert">{error}</p>}
     </div>
   </div>;
