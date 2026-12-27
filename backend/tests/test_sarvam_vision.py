@@ -31,3 +31,17 @@ def test_document_ai_keeps_legacy_digitise_fallback():
 
     client = type("DocAI", (), {"digitise": digitise})()
     assert _document_parse_method(client).__name__ == "digitise"
+
+
+def test_parse_documents_keep_positioned_titles_and_skip_artwork():
+    from app.services.sarvam_vision import _page_payloads, _blocks_from_metadata
+    data = {"documents": [{"pages": [{"page_num": 1, "blocks": [
+        {"layout_tag": "section-title", "text": "વાર્તા સંગ્રહ", "bbox_norm": [0.5, 0.3, 0.9, 0.4]},
+        {"layout_tag": "signature", "text": "Signed", "bbox_norm": [0.1, 0.8, 0.3, 0.9]},
+    ]}]}]}
+    with fitz.open() as doc:
+        page = doc.new_page(width=500, height=700)
+        blocks = _blocks_from_metadata(_page_payloads(data)[0], page, 0)
+        assert len(blocks) == 1
+        assert blocks[0].rect == (250, 210, 450, 280)
+        assert blocks[0].is_bold

@@ -140,21 +140,34 @@ def _blocks_from_metadata(metadata: dict[str, Any], page: fitz.Page, page_number
         visual_description_prefixes = (
             "this image", "the image", "there is no text", "image shows", "the picture",
         )
-        if layout_tag in {"image", "figure", "illustration"} or text.lower().startswith(visual_description_prefixes):
+        if layout_tag in {"image", "figure", "illustration", "picture", "logo", "stamp", "signature", "seal"} or text.lower().startswith(visual_description_prefixes):
             continue
         rect = _bbox_to_rect(
             item.get("coordinates", item.get("bbox")), page, width, height
         )
+        if not rect and item.get("bbox_norm"):
+            normalized = item["bbox_norm"]
+            if len(normalized) == 4:
+                rect = tuple(float(value) * dimension for value, dimension in zip(
+                    normalized, (page.rect.width, page.rect.height) * 2
+                ))
         if not text or not rect:
             continue
-        rect_height = rect[3] - rect[1]
+        bounds = fitz.Rect(rect) & page.rect
+        if bounds.is_empty or bounds.get_area() > page.rect.get_area() * 0.85:
+            continue
+        rect = tuple(bounds)
+        rect_height = bounds.height
+        # A paragraph's total height is not its font size. Estimate text
+        # size from glyph area, preserving larger headings on scanned pages.
+        em = (bounds.get_area() / max(1, len(text)) / 0.65) ** 0.5
         result.append(TextBlock(
             page_number=page_number,
             rect=rect,
             text=text,
-            font_size=max(8.0, min(24.0, rect_height * 0.82)),
+            font_size=max(8.0, min(page.rect.width * 0.065, rect_height * 0.9, em)),
             color=(0, 0, 0),
-            is_bold=layout_tag in {"title", "heading", "header"},
+            is_bold=layout_tag in {"title", "heading", "header", "section-title"},
         ))
     return result
 
@@ -164,6 +177,8 @@ def _page_payloads(payload: Any) -> list[dict[str, Any]]:
     payload = _plain(payload)
     if not isinstance(payload, dict):
         return []
+    if isinstance(payload.get("documents"), list):
+        return [page for doc in payload["documents"] for page in _page_payloads(doc)]
     if isinstance(payload.get("pages"), list):
         return [page for page in payload["pages"] if isinstance(page, dict)]
     if isinstance(payload.get("result"), dict):
@@ -212,7 +227,6 @@ def _vision_blocks_sync(pdf_path: str, source_language: str, max_pages: int | No
                     job = parse_method(
                         file=[(Path(pdf_path).name, pdf_file, "application/pdf")],
                         language=language,
-                        output_format="json",
                     )
                 job_id = _value(job, "job_id")
                 deadline = time.monotonic() + 180
@@ -230,7 +244,7 @@ def _vision_blocks_sync(pdf_path: str, source_language: str, max_pages: int | No
                 # ZIP filename convention and provides the exact Vision boxes.
                 payloads: list[dict[str, Any]] = []
                 try:
-                    result_response = client.doc_ai.get_results(job_id=job_id)
+                    result_response = client.doc_ai.get_results(job_id=job_id, format="json")
                     logger.info("Sarvam Vision results schema for %s: %s", job_id, _schema_summary(result_response))
                     payloads = _page_payloads(result_response)
                 except Exception as results_error:
@@ -258,8 +272,9 @@ def _vision_blocks_sync(pdf_path: str, source_language: str, max_pages: int | No
                             logger.warning("Sarvam Vision returned no page metadata for job %s (files: %s)", job_id, archive.namelist())
                 batch_blocks = []
                 for offset, metadata in enumerate(payloads):
-                    if start + offset < document.page_count:
-                        batch_blocks.extend(_blocks_from_metadata(metadata, document[start + offset], start + offset))
+                    page_index = start + int(metadata.get("page_num") or offset + 1) - 1
+                    if start <= page_index < end:
+                        batch_blocks.extend(_blocks_from_metadata(metadata, document[page_index], page_index))
                 logger.info(
                     "Sarvam Vision parse job %s produced %s positioned blocks for pages %s-%s",
                     job_id, len(batch_blocks), start + 1, end,

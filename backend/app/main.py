@@ -1160,13 +1160,19 @@ async def translate_pdf_task(
         with fitz.open(pdf_path) as source_document:
             total_pages = source_document.page_count
 
-        # Sarvam's whole-document translator is the high-fidelity path for
-        # paid and preview PDFs. It performs document-aware OCR/translation
-        # and exports the original format with layout preserved. For a page
-        # offer we submit only the purchased prefix, so the provider cannot
-        # process or bill locked pages. The existing local writer remains an
-        # explicit fallback if the optional service is disabled/unavailable.
-        if is_document_translation_enabled():
+        # Scans lose background artwork and spacing when exported as a new
+        # document. Prefer Vision coordinates on the original page instead.
+        requested_pages = min(total_pages, page_limit) if page_limit is not None else total_pages
+        layout_blocks = extract_text_blocks(pdf_path, max_pages=requested_pages)
+        use_layout_preservation = has_usable_layout(layout_blocks, expected_pages=requested_pages)
+        ocr_layout_blocks = []
+        if not use_layout_preservation and is_sarvam_vision_enabled():
+            update_job(job_id, 15, "Reading scanned text and locating illustrations...")
+            ocr_layout_blocks = await extract_sarvam_vision_blocks(
+                pdf_path, source_language, max_pages=page_limit
+            )
+        positioned = has_usable_layout(ocr_layout_blocks, expected_pages=requested_pages)
+        if is_document_translation_enabled() and not positioned:
             provider_input, is_subset = create_page_subset(pdf_path, page_limit)
             provider_output = os.path.join(
                 OUTPUTS_DIR,
@@ -1246,25 +1252,13 @@ async def translate_pdf_task(
                     job_id, provider_error,
                 )
 
-        # First try native PDF geometry. A scanned/image page has almost no
-        # selectable text, so send it to Sarvam Vision before ever invoking
-        # local Tesseract. This is vital for Indic script accuracy.
-        requested_pages = min(total_pages, page_limit) if page_limit is not None else total_pages
-        layout_blocks = extract_text_blocks(pdf_path, max_pages=requested_pages)
-        use_layout_preservation = has_usable_layout(layout_blocks, expected_pages=requested_pages)
         scan_overlay = False
-        layout_blocks_from_ocr = False
         page_texts: list[str] = []
         if not use_layout_preservation:
-            # Use positioned OCR before local recognition on illustrated scans.
-            ocr_layout_blocks = await extract_sarvam_vision_blocks(
-                pdf_path, source_language, max_pages=page_limit
-            )
-            if has_usable_layout(ocr_layout_blocks, expected_pages=requested_pages):
+            if positioned:
                 layout_blocks = ocr_layout_blocks
                 use_layout_preservation = True
                 scan_overlay = True
-                layout_blocks_from_ocr = True
                 logger.info("Using Sarvam Vision OCR-positioned layout preservation; local Tesseract skipped")
                 asyncio.create_task(notify_discord("LipiTranslate OCR quality", {
                     "Job": job_id[:8],
@@ -1293,7 +1287,6 @@ async def translate_pdf_task(
                 layout_blocks = ocr_layout_blocks
                 use_layout_preservation = True
                 scan_overlay = True
-                layout_blocks_from_ocr = True
                 logger.info("Using OCR-positioned layout preservation for scanned PDF (vision=%s)", is_sarvam_vision_enabled())
 
         # Only use text extraction for the reflow emergency fallback. Layout
@@ -1314,7 +1307,8 @@ async def translate_pdf_task(
         # coalescer only joins adjacent spans on the same visual line, so
         # columns, artwork, and page-level structure remain separate.
         if use_layout_preservation:
-            layout_blocks = coalesce_ocr_blocks(layout_blocks)
+            if not positioned:
+                layout_blocks = coalesce_ocr_blocks(layout_blocks)
 
         work_label = (
             f"your paid {page_limit}-page selection"

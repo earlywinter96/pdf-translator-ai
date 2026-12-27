@@ -460,8 +460,8 @@ def _expanded_scan_rect(rect: fitz.Rect, page: fitz.Page) -> fitz.Rect:
     through as stray English fragments in the translated PDF.  A small bleed
     removes those pixels while keeping adjacent rules, columns, and artwork.
     """
-    horizontal_bleed = 4.5
-    vertical_bleed = 3.0
+    horizontal_bleed = min(2.0, rect.width * 0.02)
+    vertical_bleed = min(1.5, rect.height * 0.08)
     return fitz.Rect(
         max(page.rect.x0, rect.x0 - horizontal_bleed),
         max(page.rect.y0, rect.y0 - vertical_bleed),
@@ -542,6 +542,7 @@ def create_layout_preserved_pdf(
                 page.insert_font(fontname="LipiTranslateSourceRegular", fontfile=source_regular_font)
                 page.insert_font(fontname="LipiTranslateSourceBold", fontfile=source_bold_font)
 
+        dark_lanes = set()
         # Digital PDFs can redact only selectable text. A scanned page has no
         # text layer, so lightly cover OCR text lanes before placing the
         # translation; the original page artwork remains the canvas.
@@ -559,9 +560,12 @@ def create_layout_preserved_pdf(
             rect = fitz.Rect(block.rect)
             if scan_overlay:
                 cover_rect = _expanded_scan_rect(rect, document[block.page_number])
+                background = _scan_background_color(document[block.page_number], cover_rect)
+                if sum(background) < 1.4:
+                    dark_lanes.add(block)
                 document[block.page_number].draw_rect(
                     cover_rect, color=None,
-                    fill=_scan_background_color(document[block.page_number], cover_rect), overlay=True,
+                    fill=background, overlay=True,
                 )
             else:
                 page = document[block.page_number]
@@ -609,17 +613,18 @@ def create_layout_preserved_pdf(
                 translation = source_content.strip()
             if not translation:
                 continue
+            ink = (1, 1, 1) if block in dark_lanes else block.color
             size = _fit_font_size(rect, block.font_size, translation)
             if scan_overlay:
                 size = max(8.5, size)
             # Use MuPDF's shaping engine for Indic vowel signs and conjuncts.
-            if font_path and re.search(r"[\u0900-\u0dff]", translation) and not rect.is_empty:
-                rgb = "".join(f"{round(channel * 255):02x}" for channel in block.color)
-                css = (f"@font-face {{font-family: Lipi; src: url({os.path.basename(font_path)});}}"
-                       f"body {{margin:0;font-family:Lipi;font-size:{size}pt;line-height:1.12;color:#{rgb};}}")
+            if (scan_overlay or (font_path and re.search(r"[\u0900-\u0dff]", translation))) and not rect.is_empty:
+                rgb = "".join(f"{round(channel * 255):02x}" for channel in ink)
+                face = (f"@font-face {{font-family: Lipi; src: url({os.path.basename(font_path)});}}" if font_path else "")
+                css = face + (f"body {{margin:0;font-family:Lipi;font-size:{size}pt;line-height:1.12;color:#{rgb};}}")
                 spare, _ = page.insert_htmlbox(
                     rect, escape(translation).replace("\n", "<br>"), css=css,
-                    archive=fitz.Archive(os.path.dirname(font_path)), scale_low=min(1, 7 / size),
+                    archive=fitz.Archive(os.path.dirname(font_path)) if font_path else None, scale_low=0,
                 )
                 if spare >= 0:
                     replaced += 1
@@ -631,7 +636,7 @@ def create_layout_preserved_pdf(
                 result = page.insert_textbox(
                     rect, translation,
                     fontname=font_name if font_path else ("hebo" if block.is_bold else "helv"),
-                    fontfile=font_path, fontsize=size, color=block.color,
+                    fontfile=font_path, fontsize=size, color=ink,
                     lineheight=1.05, overlay=True,
                 )
                 if result < 0:
@@ -653,7 +658,7 @@ def create_layout_preserved_pdf(
                     result = page.insert_textbox(
                         expanded_rect, translation,
                         fontname=font_name if font_path else ("hebo" if block.is_bold else "helv"),
-                        fontfile=font_path, fontsize=size, color=block.color,
+                        fontfile=font_path, fontsize=size, color=ink,
                         lineheight=1.0, overlay=True,
                     )
                     if result < 0:
