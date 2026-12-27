@@ -283,8 +283,14 @@ def recover_cover_titles(pdf_path: str, source_language: str, blocks: List[TextB
                 continue
             # Condense wide display lettering to typical OCR proportions.
             sample = ImageOps.expand(line.resize((round(line.width * .75), line.height)), 20, 255)
-            data = pytesseract.image_to_data(sample, lang=lang, config="--psm 7",
-                                            timeout=4, output_type=pytesseract.Output.DICT)
+            try:
+                data = pytesseract.image_to_data(sample, lang=lang, config="--psm 7",
+                                                timeout=15, output_type=pytesseract.Output.DICT)
+            except RuntimeError as error:
+                # CPU may be throttled between status polls on Cloud Run.
+                # Keep earlier successful lines if a later region times out.
+                logger.warning("Cover line recognition failed (%s)", type(error).__name__)
+                continue
             words = [(w, float(c)) for w, c in zip(data["text"], data["conf"]) if w.strip()]
             if words and min(c for _, c in words) >= 75:
                 text = " ".join(w for w, _ in words)
