@@ -37,6 +37,7 @@ from app.services.layout_pdf_writer import (
     coalesce_ocr_blocks,
     create_layout_preserved_pdf,
     extract_ocr_text_blocks,
+    recover_cover_titles,
     extract_text_blocks,
     has_usable_layout,
 )
@@ -1171,7 +1172,18 @@ async def translate_pdf_task(
             ocr_layout_blocks = await extract_sarvam_vision_blocks(
                 pdf_path, source_language, max_pages=page_limit
             )
-        positioned = has_usable_layout(ocr_layout_blocks, expected_pages=requested_pages)
+        first = [block for block in ocr_layout_blocks if block.page_number == 0]
+        recovered = False
+        if ocr_layout_blocks and len(first) <= 3:
+            try:
+                expanded = await asyncio.to_thread(recover_cover_titles, pdf_path, source_language, first)
+                recovered = len(expanded) > len(first)
+                ocr_layout_blocks.extend(expanded[len(first):])
+            except Exception as error:
+                logger.warning("Optional cover OCR skipped: %s", type(error).__name__)
+        positioned = (recovered and requested_pages == 1) or has_usable_layout(
+            ocr_layout_blocks, expected_pages=requested_pages
+        )
         if is_document_translation_enabled() and not positioned:
             provider_input, is_subset = create_page_subset(pdf_path, page_limit)
             provider_output = os.path.join(

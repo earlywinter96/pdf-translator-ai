@@ -36,6 +36,15 @@ MAX_SARVAM_INPUT_CHARS = 1900
 BATCH_SEPARATOR = "\n⟦LIPI_BLOCK_BREAK⟧\n"
 
 
+def needs_english_translation(text: str) -> bool:
+    return bool(re.search(r"[\u0900-\u097f\u0a80-\u0aff]", text))
+
+
+def wrong_english_output(text: str) -> bool:
+    letters = [c for c in text if c.isalpha()]
+    return bool(letters) and sum(c.isascii() for c in letters) < len(letters) / 2
+
+
 @dataclass
 class TranslationStats:
     """Metrics for Sarvam translation requests in one document."""
@@ -127,6 +136,9 @@ class HybridTranslatorV2:
                 logger.exception("Sarvam request failed for chunk %s.%s", chunk_index + 1, part_index)
                 return text
 
+            if (self.target_language.lower() == "english" and wrong_english_output(result.get("translated_text") or "")):
+                self.stats.sarvam_failed += 1
+                return text
             if not (result.get("success") and result.get("translated_text", "").strip()):
                 error = result.get("error", "Sarvam returned no translated text")
                 self.stats.sarvam_failed += 1
@@ -165,6 +177,11 @@ class HybridTranslatorV2:
         current_length = 0
         for index, block in enumerate(blocks):
             text = sanitize_text_for_sarvam(block or "").strip()
+            if (self.target_language.lower() in {"english", "en", "en-in"}
+                    and self.source_language.lower() in {"gujarati", "marathi", "hindi"}
+                    and not needs_english_translation(text)):
+                # English instructions on bilingual pages already match the target.
+                continue
             if self._is_blank_or_minimal(text):
                 continue
             added = len(text) + (len(BATCH_SEPARATOR) if current else 0)
@@ -202,6 +219,10 @@ class HybridTranslatorV2:
             # misalign text with PDF rectangles; fall back to safe per-block
             # calls for this batch instead.
             raise ValueError("batch separator was not preserved")
+        if self.target_language.lower() == "english" and any(
+            wrong_english_output(part) for part in translated_parts
+        ):
+            raise ValueError("Non-English response, retrying individual blocks")
         self.stats.total_cost_inr += float(result.get("cost_inr", 0.0))
         return {index: part.strip() for index, part in zip(indices, translated_parts)}
 

@@ -1,5 +1,23 @@
 import fitz
 
+
+def test_bilingual_english_target_skips_english_and_retries_wrong_script():
+    import asyncio
+    from app.services.hybrid_translator import HybridTranslatorV2
+
+    class FakeTranslator:
+        calls = []
+
+        async def translate(self, text, *args, **kwargs):
+            self.calls.append(text)
+            return {"success": True, "translated_text": "ગુજરાતી" if len(self.calls) == 1 else "Questions"}
+
+    client = FakeTranslator()
+    translator = HybridTranslatorV2("gujarati", "english", sarvam_translator=client)
+    translated = asyncio.run(translator.translate_layout_blocks(["પ્રશ્નો", "English instructions"]))
+    assert translated == ["Questions", "English instructions"]
+    assert client.calls == ["પ્રશ્નો", "પ્રશ્નો"]
+
 from app.services.sarvam_vision import _bbox_to_rect, _document_parse_method
 
 

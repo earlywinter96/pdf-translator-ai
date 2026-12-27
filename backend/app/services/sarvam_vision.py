@@ -239,14 +239,19 @@ def _vision_blocks_sync(pdf_path: str, source_language: str, max_pages: int | No
                 if state not in {"completed", "partially_completed"}:
                     logger.warning("Sarvam Vision job %s ended as %s", job_id, state)
                     continue
-                # Current Document AI exposes structured result pages directly
-                # through the SDK. Prefer that path; it avoids depending on a
-                # ZIP filename convention and provides the exact Vision boxes.
+                # The SDK's tagged union rejects current digitise responses.
+                # Read the documented JSON envelope and keep ZIP compatibility.
                 payloads: list[dict[str, Any]] = []
                 try:
-                    result_response = client.doc_ai.get_results(job_id=job_id, format="json")
+                    result = requests.get(
+                        f"https://api.sarvam.ai/doc-ai/v1/job/{job_id}/results",
+                        headers={"api-subscription-key": os.environ["SARVAM_API_KEY"]},
+                        timeout=12, allow_redirects=False,
+                    )
+                    result.raise_for_status()
+                    result_response = result.json()
                     logger.info("Sarvam Vision results schema for %s: %s", job_id, _schema_summary(result_response))
-                    payloads = _page_payloads(result_response)
+                    payloads = [p for p in _page_payloads(result_response) if p.get("blocks")]
                 except Exception as results_error:
                     logger.info("Sarvam Vision results endpoint unavailable for %s: %s", job_id, results_error)
                 if not payloads:

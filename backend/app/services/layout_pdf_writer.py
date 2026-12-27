@@ -248,6 +248,53 @@ def extract_ocr_text_blocks(
     return blocks
 
 
+def recover_cover_titles(pdf_path: str, source_language: str, blocks: List[TextBlock]) -> List[TextBlock]:
+    """Recover light lettering on broad dark panels omitted by layout OCR."""
+    import numpy as np
+    from PIL import Image, ImageOps
+
+    lang = {"gujarati": "guj", "hindi": "hin", "marathi": "mar", "english": "eng"}.get(source_language)
+    if not lang:
+        return blocks
+    with fitz.open(pdf_path) as doc:
+        page = doc[0]
+        scale = min(3, 2200 / max(page.rect.width, page.rect.height))
+        pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale))
+    image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples).convert("L")
+    gray = np.asarray(image)
+    recovered = list(blocks)
+    # Locate wide runs of solid background above and below inverse text.
+    for left, right in [(0, pix.width * 2 // 5), (pix.width * 3 // 5, pix.width)]:
+        panel = gray[:, left:right]
+        solid = np.where((panel.max(axis=1) < 150) & (panel.std(axis=1) < 6))[0]
+        for top, bottom in zip(solid, solid[1:]):
+            height = int(bottom - top)
+            if not pix.height * .016 < height < pix.height * .12:
+                continue
+            line = image.crop((left, int(top), right, int(bottom))).point(lambda v: 0 if v > 175 else 255)
+            box = ImageOps.invert(line).getbbox()
+            if not box or box[0] == 0 or box[2] == line.width:
+                continue
+            line = line.crop(box)
+            if line.width < line.height * 2 or line.width < pix.width * .1:
+                continue
+            rect = fitz.Rect(left + box[0], int(top) + box[1], left + box[2], int(top) + box[3]) / scale
+            if any(rect.intersects(fitz.Rect(b.rect)) for b in blocks):
+                continue
+            # Condense wide display lettering to typical OCR proportions.
+            sample = ImageOps.expand(line.resize((round(line.width * .75), line.height)), 20, 255)
+            data = pytesseract.image_to_data(sample, lang=lang, config="--psm 7",
+                                            timeout=4, output_type=pytesseract.Output.DICT)
+            words = [(w, float(c)) for w, c in zip(data["text"], data["conf"]) if w.strip()]
+            if words and min(c for _, c in words) >= 75:
+                text = " ".join(w for w, _ in words)
+                if any(c.isalpha() for c in text):
+                    recovered.append(TextBlock(0, tuple(rect), text, rect.height * .86, (1, 1, 1), True))
+            if len(recovered) - len(blocks) >= 4:
+                return recovered
+    return recovered
+
+
 def _scan_background_color(page: fitz.Page, rect: fitz.Rect) -> tuple[float, float, float]:
     """Estimate the local scan background from the text box's border.
 
