@@ -17,12 +17,14 @@ export default function BilingualPreview({ jobId, targetLanguage, isPreview = fa
   const previewStartedAtRef = useRef<number | null>(null);
   const renderedRef = useRef({ original: false, translated: false });
   const visibleRef = useRef({ original: false, translated: false });
-  const previewShellRef = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState<string[]>([]);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     previewStartedAtRef.current = Date.now();
     renderedRef.current = { original: false, translated: false };
     visibleRef.current = { original: false, translated: false };
+    setFailed([]);
   }, [jobId, isPreview]);
 
   const reportRendered = (kind: "original" | "translated") => {
@@ -30,28 +32,61 @@ export default function BilingualPreview({ jobId, targetLanguage, isPreview = fa
     renderedRef.current[kind] = true;
     trackSiteInteraction(kind === "original" ? "preview_rendered_original" : "preview_rendered_translated", {
       jobId,
-      renderState: "browser_pdf_loaded",
+      renderState: isPreview ? "browser_image_loaded" : "browser_pdf_loaded",
       elapsedMs: Date.now() - (previewStartedAtRef.current ?? Date.now()),
     });
+  };
 
-    // iframe load means the browser received a PDF; it does not prove the
-    // card was visible to the user. Confirm visibility after a short delay.
-    window.setTimeout(() => {
-      const shell = previewShellRef.current;
-      if (visibleRef.current[kind] || document.visibilityState !== "visible" || !shell) return;
-      const bounds = shell.getBoundingClientRect();
-      if (bounds.bottom <= 0 || bounds.top >= window.innerHeight) return;
-      visibleRef.current[kind] = true;
-      trackSiteInteraction(kind === "original" ? "preview_visible_original" : "preview_visible_translated", {
-        jobId,
-        renderState: "visible_after_browser_load",
-        elapsedMs: Date.now() - (previewStartedAtRef.current ?? Date.now()),
-      });
-    }, 1500);
+  useEffect(() => {
+    if (!isPreview) return;
+    const checkVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      for (const kind of ["original", "translated"] as const) {
+        const image = document.getElementById(`preview-${kind}`) as HTMLImageElement | null;
+        if (!image?.naturalWidth || visibleRef.current[kind]) continue;
+        const bounds = image.getBoundingClientRect();
+        if (bounds.bottom <= 0 || bounds.top >= window.innerHeight) continue;
+        visibleRef.current[kind] = true;
+        trackSiteInteraction(kind === "original" ? "preview_visible_original" : "preview_visible_translated", {
+          jobId, renderState: "visible_after_browser_load",
+          elapsedMs: Date.now() - (previewStartedAtRef.current ?? Date.now()),
+        });
+      }
+    };
+    const observer = new IntersectionObserver(checkVisibility);
+    document.querySelectorAll("img[data-preview]").forEach(el => observer.observe(el));
+    document.addEventListener("visibilitychange", checkVisibility);
+    document.addEventListener("load", checkVisibility, true);
+    checkVisibility();
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", checkVisibility);
+      document.removeEventListener("load", checkVisibility, true);
+    };
+  }, [activeTab, jobId, isPreview, retry, failed]);
+
+  const firstPage = (kind: "original" | "translated") => {
+    if (failed.includes(kind)) return (
+      <button className="p-5 underline" onClick={() => {
+        setFailed(failed.filter(item => item !== kind));
+        setRetry(retry + 1);
+      }}>Retry {kind} preview</button>
+    );
+    return (
+      <img id={`preview-${kind}`} data-preview alt={`${kind} PDF, page 1`}
+        className="block w-full h-auto"
+        src={`${API_BASE}/api/preview/image/${kind}/${jobId}?retry=${retry}`}
+        onLoad={() => reportRendered(kind)}
+        onError={() => {
+          setFailed(previous => [...previous, kind]);
+          reportRenderError(kind);
+        }}
+      />
+    );
   };
 
   const reportRenderError = (kind: "original" | "translated") => {
-    reportSiteError(new Error(`${kind} preview iframe failed to load`), "preview_render");
+    reportSiteError(new Error(`${kind} preview failed to load`), "preview_render");
     trackSiteInteraction("preview_render_error", { jobId });
   };
 
@@ -82,7 +117,7 @@ export default function BilingualPreview({ jobId, targetLanguage, isPreview = fa
   console.log("🔍 Preview URLs:", { originalUrl, translatedUrl });
 
   return (
-    <div ref={previewShellRef} className="space-y-4">
+    <div className="space-y-4">
       
       {/* View Toggle Tabs */}
       <div className="flex justify-center gap-2 flex-wrap">
@@ -120,7 +155,7 @@ export default function BilingualPreview({ jobId, targetLanguage, isPreview = fa
 
       {/* Mobile PDF viewers are often cramped. Opening the secure inline URL
           in a new tab lets the device's native PDF app handle zooming. */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:justify-center lg:hidden">
+      <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
         <a
           href={originalUrl}
           target="_blank"
@@ -161,7 +196,8 @@ export default function BilingualPreview({ jobId, targetLanguage, isPreview = fa
             </div>
 
             {/* PDF Viewer */}
-            <div className="relative bg-gray-800" style={{ height: "600px" }}>
+            {isPreview ? firstPage("original") : (
+              <div className="relative bg-gray-800 h-[600px]">
               <iframe
                 src={originalUrl}
                 className="w-full h-full border-0"
@@ -169,7 +205,8 @@ export default function BilingualPreview({ jobId, targetLanguage, isPreview = fa
                 onLoad={() => reportRendered("original")}
                 onError={() => reportRenderError("original")}
               />
-            </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -191,7 +228,8 @@ export default function BilingualPreview({ jobId, targetLanguage, isPreview = fa
             </div>
 
             {/* PDF Viewer */}
-            <div className="relative bg-gray-800" style={{ height: "600px" }}>
+            {isPreview ? firstPage("translated") : (
+              <div className="relative bg-gray-800 h-[600px]">
               <iframe
                 key={translatedUrl}
                 src={translatedUrl}
@@ -200,7 +238,8 @@ export default function BilingualPreview({ jobId, targetLanguage, isPreview = fa
                 onLoad={() => reportRendered("translated")}
                 onError={() => reportRenderError("translated")}
               />
-            </div>
+              </div>
+            )}
           </div>
         )}
 

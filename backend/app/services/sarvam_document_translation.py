@@ -125,7 +125,7 @@ def validate_rendered_output(source_path: str, output_path: str) -> None:
             # Blank/near-blank source pages are valid. For content-bearing
             # pages, the export must retain a meaningful fraction of visible
             # ink even when translated line wrapping changes.
-            if source_ratio >= 0.01 and output_ratio < max(0.005, source_ratio * 0.25):
+            if source_ratio >= 0.001 and output_ratio < source_ratio * 0.25:
                 raise RuntimeError(
                     f"translated PDF page {index} lost visible content "
                     f"(source coverage={source_ratio:.3f}, output={output_ratio:.3f})"
@@ -231,7 +231,7 @@ def translate_pdf_sync(
         "job start",
     )
 
-    poll_seconds = max(2.0, float(os.getenv("SARVAM_DOCUMENT_POLL_SECONDS", "10")))
+    poll_seconds = max(2.0, float(os.getenv("SARVAM_DOCUMENT_POLL_SECONDS", "2")))
     deadline = time.monotonic() + float(os.getenv("SARVAM_DOCUMENT_TIMEOUT_SECONDS", "3600"))
     status: dict[str, Any] = {}
     while time.monotonic() < deadline:
@@ -256,10 +256,12 @@ def translate_pdf_sync(
         timeout=timeout,
     )
     export = _request(export_response, "PDF export")
+    # Scope status to this export. Unscoped requests return HTTP 400.
+    selector = {"export_id": export["export_id"]} if export.get("export_id") else {"lang": target}
     export_deadline = time.monotonic() + float(os.getenv("SARVAM_DOCUMENT_EXPORT_TIMEOUT_SECONDS", "900"))
     while time.monotonic() < export_deadline:
         export = _request(
-            session.get(f"{API_BASE}/translate/document/jobs/{job_id}/export/status", headers=headers, timeout=timeout),
+            session.get(f"{API_BASE}/translate/document/jobs/{job_id}/export/status", params=selector, headers=headers, timeout=timeout),
             "export status",
         )
         export_state = str(export.get("export_state", "")).lower()

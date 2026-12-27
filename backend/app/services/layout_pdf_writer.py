@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import os
 import re
-from html import unescape
+from html import escape, unescape
 from dataclasses import dataclass
 from typing import Iterable, List
 
@@ -57,7 +57,7 @@ def coalesce_ocr_blocks(blocks: List[TextBlock], max_chars: int = 700) -> List[T
         x0, y0, x1, y1 = current.rect
         bx0, by0, bx1, by1 = block.rect
         vertical_overlap = max(0.0, min(y1, by1) - max(y0, by0))
-        same_line = vertical_overlap > 0 or abs(by0 - y0) <= max(4.0, current.font_size * 0.5)
+        same_line = vertical_overlap >= 0.55 * max(1, y1 - y0, by1 - by0)
         overlap = max(0.0, min(x1, bx1) - max(x0, bx0))
         min_width = max(1.0, min(x1 - x0, bx1 - bx0))
         horizontal_gap = max(0.0, max(x0, bx0) - min(x1, bx1))
@@ -97,7 +97,7 @@ def _pdf_color_to_rgb(color: int) -> tuple[float, float, float]:
     )
 
 
-def extract_text_blocks(pdf_path: str) -> List[TextBlock]:
+def extract_text_blocks(pdf_path: str, max_pages: int | None = None) -> List[TextBlock]:
     """Extract non-empty selectable text fragments in display order.
 
     This intentionally only supports digital PDFs.  An image-only/scanned PDF
@@ -107,7 +107,9 @@ def extract_text_blocks(pdf_path: str) -> List[TextBlock]:
     blocks: List[TextBlock] = []
     try:
         for page_number, page in enumerate(document):
-            for block in page.get_text("dict", sort=True).get("blocks", []):
+            if max_pages is not None and page_number >= max_pages:
+                break
+            for block in page.get_text("dict", sort=True, flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES).get("blocks", []):
                 if block.get("type") != 0:
                     continue
                 # A worksheet often keeps two answer choices in one PDF
@@ -515,6 +517,12 @@ def create_layout_preserved_pdf(
     if len(blocks) != len(translated_blocks):
         raise ValueError("Each layout block must have exactly one translation")
 
+    # Leave unchanged labels, failed translations and OCR noise in the artwork.
+    pairs = [(b, t) for b, t in zip(blocks, translated_blocks)
+             if t.strip() and b.text.strip() != t.strip()
+             and not (scan_overlay and ("???" in t or not any(c.isalpha() for c in b.text)))]
+    blocks = [b for b, _ in pairs]
+    translated_blocks = [t for _, t in pairs]
     document = fitz.open(source_pdf_path)
     replaced = 0
     overflowed = 0
@@ -604,6 +612,18 @@ def create_layout_preserved_pdf(
             size = _fit_font_size(rect, block.font_size, translation)
             if scan_overlay:
                 size = max(8.5, size)
+            # Use MuPDF's shaping engine for Indic vowel signs and conjuncts.
+            if font_path and re.search(r"[\u0900-\u0dff]", translation) and not rect.is_empty:
+                rgb = "".join(f"{round(channel * 255):02x}" for channel in block.color)
+                css = (f"@font-face {{font-family: Lipi; src: url({os.path.basename(font_path)});}}"
+                       f"body {{margin:0;font-family:Lipi;font-size:{size}pt;line-height:1.12;color:#{rgb};}}")
+                spare, _ = page.insert_htmlbox(
+                    rect, escape(translation).replace("\n", "<br>"), css=css,
+                    archive=fitz.Archive(os.path.dirname(font_path)), scale_low=min(1, 7 / size),
+                )
+                if spare >= 0:
+                    replaced += 1
+                    continue
             result = -1
             # Tables and long translated cells need a measured shrink loop;
             # two fixed attempts produced clipped/blank output.

@@ -79,3 +79,24 @@ def test_scan_translation_rect_expands_narrow_ocr_box_for_hindi():
     assert rect.width > 300
     assert rect.height >= 14
     assert rect.y1 < following.rect[1]
+
+
+def test_indic_overlay_preserves_artwork_and_unchanged_labels(tmp_path):
+    from app.services.layout_pdf_writer import create_layout_preserved_pdf
+    source, output = tmp_path / "source.pdf", tmp_path / "output.pdf"
+    with fitz.open() as doc:
+        page = doc.new_page(width=300, height=150)
+        page.draw_rect((220, 10, 290, 90), fill=(1, 0, 0))
+        page.insert_text((20, 110), "2025")
+        doc.save(source)
+    blocks = [
+        TextBlock(0, (10, 10, 200, 60), "School", 16, (0, 0, 0), True),
+        TextBlock(0, (10, 90, 110, 120), "2025", 12, (0, 0, 0), False),
+    ]
+    create_layout_preserved_pdf(str(source), blocks, ["विद्यालय", "2025"],
+                                str(output), "hindi", scan_overlay=True)
+    with fitz.open(output) as doc:
+        page = doc[0]
+        assert page.get_pixmap().pixel(250, 40) == (255, 0, 0)
+        assert page.get_text().count("2025") == 1
+        assert min(page.get_pixmap(clip=fitz.Rect(blocks[0].rect)).samples) < 100

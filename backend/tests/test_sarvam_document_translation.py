@@ -68,3 +68,30 @@ def test_render_validation_rejects_blank_translation(tmp_path):
         assert "lost visible content" in str(error)
     else:
         raise AssertionError("blank provider output should be rejected")
+
+
+def test_export_status_uses_export_id_or_target_language(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    from app.services import sarvam_document_translation as service
+
+    monkeypatch.setenv("SARVAM_API_KEY", "test-only")
+    source = tmp_path / "sample.pdf"
+    with fitz.open() as doc:
+        doc.new_page()
+        doc.save(source)
+    for export, expected in [({"export_id": "one"}, {"export_id": "one"}), ({}, {"lang": "hi-IN"})]:
+        session = Mock()
+        monkeypatch.setattr(service.requests, "Session", lambda: session)
+        session.post.side_effect = [
+            Mock(json=lambda: {"job_id": "job", "upload_url": "upload"}),
+            Mock(json=lambda: {}), Mock(json=lambda: export),
+        ]
+        session.get.side_effect = [
+            Mock(json=lambda: {"job_state": "Completed"}),
+            Mock(json=lambda: {"export_state": "Completed", "download_url": "download"}),
+            Mock(content=source.read_bytes()),
+        ]
+        output = tmp_path / "translated.pdf"
+        service.translate_pdf_sync(str(source), str(output), "english", "hindi")
+        assert session.get.call_args_list[1].kwargs["params"] == expected
+        assert output.read_bytes() == source.read_bytes()

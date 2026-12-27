@@ -132,48 +132,6 @@ CLEANUP_TOKEN = os.getenv("CLEANUP_TOKEN", "").strip()
 CLEANUP_AGE_MINUTES = int(os.getenv("CLEANUP_AGE_MINUTES", "40"))
 
 
-def _is_artwork_heavy_scan(pdf_path: str, page_limit: int | None) -> bool:
-    """Detect image-only artwork pages that need careful text repainting.
-
-    A full-page cover has no safe way to repaint every title, logo, and
-    illustration in-place from OCR boxes.  The old overlay path left large
-    coloured rectangles, clipped labels, and missing text on these pages.
-    When the native text layer is effectively empty and an image occupies most
-    of a requested page, keep the original page as the canvas and use the
-    artwork-safe OCR overlay path. Normal digital PDFs keep their existing
-    design-preserving route.
-    """
-    try:
-        document = fitz.open(pdf_path)
-        try:
-            pages = min(document.page_count, page_limit) if page_limit else document.page_count
-            for index in range(pages):
-                page = document[index]
-                native_chars = len(page.get_text().strip())
-                if native_chars >= 40:
-                    continue
-                image_area = 0.0
-                for image in page.get_images(full=True):
-                    for image_rect in page.get_image_rects(image[0]):
-                        image_area += (image_rect & page.rect).get_area()
-                # Some scanner/export tools encode the page artwork as
-                # hundreds of vector paths instead of one full-page image.
-                # Those pages have the same sparse native text problem and
-                # need the coordinate-OCR route as well.
-                vector_artwork = len(page.get_drawings()) >= 50
-                if image_area / max(page.rect.get_area(), 1.0) >= 0.75 or vector_artwork:
-                    logger.info(
-                        "Artwork-heavy image page %s selected for artwork-safe OCR overlay (native_chars=%s)",
-                        index + 1, native_chars,
-                    )
-                    return True
-        finally:
-            document.close()
-    except Exception as error:
-        logger.debug("Could not inspect image coverage for OCR route: %s", error)
-    return False
-
-
 # Create directories
 os.makedirs(UPLOADS_DIR, exist_ok=True)
 os.makedirs(OUTPUTS_DIR, exist_ok=True)
@@ -1119,6 +1077,23 @@ async def preview_translated_pdf(job_id: str):
     )
 
 
+@app.get("/api/preview/image/{kind}/{job_id}")
+async def preview_page_image(kind: str, job_id: str):
+    """Show page one in browsers without inline PDF support."""
+    if kind == "original":
+        pdf = await preview_original_pdf(job_id)
+    elif kind == "translated":
+        pdf = await preview_translated_pdf(job_id)
+    else:
+        raise HTTPException(404, "Unknown preview")
+    with fitz.open(pdf.path) as document:
+        page = document[0]
+        scale = min(3.0, 1800 / max(page.rect.width, page.rect.height, 1))
+        pixels = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+        return Response(pixels.tobytes("jpeg", jpg_quality=92), media_type="image/jpeg",
+                        headers={"Cache-Control": "private, no-store"})
+
+
 @app.get("/api/preview/paid/{job_id}")
 async def preview_paid_translated_pdf(job_id: str):
     """Serve only a completed paid package, never the free preview PDF."""
@@ -1274,48 +1249,17 @@ async def translate_pdf_task(
         # First try native PDF geometry. A scanned/image page has almost no
         # selectable text, so send it to Sarvam Vision before ever invoking
         # local Tesseract. This is vital for Indic script accuracy.
-        native_layout_blocks = extract_text_blocks(pdf_path)
         requested_pages = min(total_pages, page_limit) if page_limit is not None else total_pages
-        # Inspect the complete native layer before slicing to the purchased
-        # pages. A scan can leave stray text on page 1 while all other pages
-        # are images; checking only the requested preview page would skip OCR.
-        use_layout_preservation = has_usable_layout(native_layout_blocks, expected_pages=total_pages)
-        layout_blocks = [
-            block for block in native_layout_blocks
-            if page_limit is None or block.page_number < page_limit
-        ]
+        layout_blocks = extract_text_blocks(pdf_path, max_pages=requested_pages)
+        use_layout_preservation = has_usable_layout(layout_blocks, expected_pages=requested_pages)
         scan_overlay = False
         layout_blocks_from_ocr = False
         page_texts: list[str] = []
-        # Full-page artwork scans stay on the original page canvas. Local OCR
-        # gives better coverage for cover typography than a sparse Vision
-        # response, while Vision remains the fallback for difficult Indic
-        # scans. Both routes use the artwork-safe overlay writer below.
-        artwork_heavy_scan = not use_layout_preservation and _is_artwork_heavy_scan(
-            pdf_path, page_limit
-        )
         if not use_layout_preservation:
-            ocr_layout_blocks = []
-            if artwork_heavy_scan:
-                local_ocr_blocks = extract_ocr_text_blocks(
-                    pdf_path, source_language, max_pages=page_limit
-                )
-                if has_usable_layout(local_ocr_blocks, expected_pages=requested_pages):
-                    ocr_layout_blocks = local_ocr_blocks
-                    logger.info(
-                        "Artwork-heavy scan using local coordinate OCR before Vision (blocks=%s)",
-                        len(local_ocr_blocks),
-                    )
-                    asyncio.create_task(notify_discord("LipiTranslate OCR quality", {
-                        "Job": job_id[:8],
-                        "OCR engine": "Tesseract artwork-safe fallback",
-                        "Pages": page_limit or "Full document",
-                        "Status": "Artwork canvas preserved with coordinate OCR",
-                    }))
-            if not ocr_layout_blocks:
-                ocr_layout_blocks = await extract_sarvam_vision_blocks(
-                    pdf_path, source_language, max_pages=page_limit
-                )
+            # Use positioned OCR before local recognition on illustrated scans.
+            ocr_layout_blocks = await extract_sarvam_vision_blocks(
+                pdf_path, source_language, max_pages=page_limit
+            )
             if has_usable_layout(ocr_layout_blocks, expected_pages=requested_pages):
                 layout_blocks = ocr_layout_blocks
                 use_layout_preservation = True
@@ -1379,7 +1323,7 @@ async def translate_pdf_task(
         update_job(job_id, 15, f"Extracted {work_label}. Preparing translation...")
         update_job(job_id, 20, "Initializing Sarvam AI translator...")
         translator = HybridTranslatorV2(
-            source_language=source_language, target_language=target_language, mode="general"
+            source_language=source_language, target_language=target_language, mode=translation_style
         )
         update_job(job_id, 30, f"Translating {work_label} with Sarvam AI...")
         preview_page_texts = page_texts if page_limit is None else page_texts[:page_limit]

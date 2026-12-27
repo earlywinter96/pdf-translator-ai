@@ -197,7 +197,7 @@ class HybridTranslatorV2:
         if not (result.get("success") and result.get("translated_text", "").strip()):
             raise ValueError(result.get("error", "Sarvam returned no translated text"))
         translated_parts = result["translated_text"].split(BATCH_SEPARATOR)
-        if len(translated_parts) != len(indices):
+        if len(translated_parts) != len(indices) or any(not part.strip() for part in translated_parts):
             # Sarvam occasionally normalizes the separator. Do not silently
             # misalign text with PDF rectangles; fall back to safe per-block
             # calls for this batch instead.
@@ -218,6 +218,10 @@ class HybridTranslatorV2:
         batches = self._batch_block_indices(blocks)
         semaphore = asyncio.Semaphore(self.concurrency)
 
+        async def retry_block(index: int) -> None:
+            async with semaphore:
+                translated[index] = await self.translate_chunk(blocks[index], index)
+
         async def run_batch(indices: List[int]) -> None:
             async with semaphore:
                 try:
@@ -227,8 +231,10 @@ class HybridTranslatorV2:
                     self.stats.sarvam_success += len(indices)
                 except Exception as batch_error:
                     logger.warning("Batch translation fallback for %s spans: %s", len(indices), batch_error)
-                    for index in indices:
-                        translated[index] = await self.translate_chunk(blocks[index], index)
+                else:
+                    return
+            # Release the batch slot before scheduling bounded retries.
+            await asyncio.gather(*(retry_block(index) for index in indices))
 
         await asyncio.gather(*(run_batch(indices) for indices in batches))
         self.stats.total_time = time.monotonic() - started_at
