@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   CheckCircle,
   AlertCircle,
-  RotateCcw,
   Loader2,
   ArrowLeft,
   CreditCard,
@@ -313,7 +312,7 @@ export default function ConvertClient() {
      RENDER
   ============================================================================ */
   return (
-    <main className="relative min-h-screen bg-gradient-to-br from-[#020617] to-black px-6 overflow-hidden">
+    <div className="lipi-page relative min-h-screen overflow-hidden px-4 sm:px-6">
       {paymentSuccessVisible && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#020617]/90 px-6 backdrop-blur-sm" role="status" aria-live="polite">
           <div className="w-full max-w-lg rounded-2xl border border-emerald-400/40 bg-slate-900 p-8 text-center shadow-2xl shadow-emerald-500/20">
@@ -336,7 +335,7 @@ export default function ConvertClient() {
         </div>
       )}
 
-      <div className="relative max-w-4xl mx-auto pt-28 pb-24 space-y-14">
+      <div className={"relative max-w-4xl mx-auto pb-24 space-y-14 pt-8 sm:pt-10"}>
         {!jobId && (
           <FileUploaderWithPayment onJobCreated={handleJobCreated} sessionId={sessionId} />
         )}
@@ -543,6 +542,6 @@ export default function ConvertClient() {
           isDemoMode={paymentConfig?.demo_mode}
         />
       )}
-    </main>
+    </div>
   );
 }

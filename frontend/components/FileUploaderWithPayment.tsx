@@ -7,7 +7,8 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { Upload, FileText, Languages, Zap, AlertCircle, LayoutTemplate, ImageIcon, Table2 } from "lucide-react";
+import { Upload, FileText, ArrowLeftRight, Zap, AlertCircle } from "lucide-react";
+import { PageIntro } from "@/components/PageIntro";
 import { useDropzone } from "react-dropzone";
 import { detectPdfLanguage, uploadPDFForTranslation, SUPPORTED_LANGUAGES, PRIMARY_LANGUAGES } from "@/lib/api";
 import { reportSiteError } from "@/lib/analytics";
@@ -100,6 +101,7 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
   }, []);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    disabled: isUploading,
     onDrop,
     accept: { 'application/pdf': ['.pdf'] },
     maxFiles: 1,
@@ -190,178 +192,16 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
   // ============================================================================
 
   return (
-    <div className="space-y-6">
-      
-      {/* Header */}
-      <div className="text-center space-y-3">
-        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-cyan-500/10 to-indigo-500/10 border border-cyan-500/20">
-          <Zap className="w-4 h-4 text-cyan-400" />
-          <span className="text-sm text-cyan-300 font-medium">
-            Powered by Sarvam AI
-          </span>
-        </div>
-        <h1 className="text-4xl font-bold text-white">
-          PDF Translation
-        </h1>
-        <p className="text-gray-400 max-w-2xl mx-auto">
-          Accurate Sarvam AI translation with your original design preserved
-        </p>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[
-          { icon: LayoutTemplate, title: "Same layout", text: "Headings, spacing and page structure stay in place." },
-          { icon: ImageIcon, title: "Images stay", text: "Photos, logos and background artwork are retained." },
-          { icon: Table2, title: "Table-aware", text: "Text is placed back inside its original PDF areas." },
-        ].map(({ icon: Icon, title, text }) => (
-          <div key={title} className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-4">
-            <Icon className="mb-2 h-5 w-5 text-cyan-400" />
-            <p className="text-sm font-semibold text-white">{title}</p>
-            <p className="mt-1 text-xs leading-relaxed text-gray-400">{text}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* Language Selection */}
-      <div className="rounded-2xl bg-gradient-to-br from-white/5 to-white/10 border border-white/10 p-6 space-y-4">
-        <div className="flex items-center gap-2 text-white font-medium">
-          <Languages className="w-5 h-5 text-cyan-400" />
-          <span>Translation Settings</span>
-        </div>
-
-        <div className="grid md:grid-cols-3 gap-4 items-end">
-          {/* Source Language */}
-          <div className="space-y-2">
-            <label className="text-sm text-gray-400">From</label>
-            <select
-              value={sourceLanguage}
-              onChange={(e) => setSourceLanguage(e.target.value)}
-              className="w-full px-4 py-3 rounded-lg bg-white/5 border border-white/10 text-white focus:border-cyan-500 focus:outline-none transition"
-            >
-              <optgroup label="Primary Languages">
-                {PRIMARY_LANGUAGES.map(lang => (
-                  <option key={lang} value={lang}>
-                    {SUPPORTED_LANGUAGES[lang as keyof typeof SUPPORTED_LANGUAGES].name}
-                  </option>
-                ))}
-              </optgroup>
-              
-              
-            </select>
-            
-          </div>
-
-          {/* Swap Button */}
-          <div className="flex justify-center">
-            <button
-              onClick={swapLanguages}
-              className="p-3 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 transition group"
-              title="Swap languages"
-            >
-              <svg
-                className="w-5 h-5 text-gray-400 group-hover:text-cyan-400 transition"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"
-                />
-              </svg>
-            </button>
-          </div>
-
-          {/* Target Language */}
-          <div className="space-y-2">
-            <label className="text-sm text-gray-400">To</label>
-            <select
-              value={targetLanguage}
-              onChange={(e) => setTargetLanguage(e.target.value)}
-              className="w-full px-4 py-3 rounded-lg bg-white/5 border border-white/10 text-white focus:border-cyan-500 focus:outline-none transition"
-            >
-              <optgroup label="Primary Languages">
-                {PRIMARY_LANGUAGES.map(lang => (
-                  <option key={lang} value={lang}>
-                    {SUPPORTED_LANGUAGES[lang as keyof typeof SUPPORTED_LANGUAGES].name}
-                  </option>
-                ))}
-              </optgroup>
-              
-            </select>
-          </div>
-        </div>
-
-        {sameLanguage && (
-          <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-200">
-            Select a different language in “To” to create a translation.
-          </div>
-        )}
-        {detectedLanguage && sameLanguage && (
-          <div className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-100" role="alert">
-            This PDF appears to be {SUPPORTED_LANGUAGES[detectedLanguage as keyof typeof SUPPORTED_LANGUAGES]?.name ?? detectedLanguage}, the same as your target language. Please choose a different “To” language before translating.
-          </div>
-        )}
-        {detectingLanguage && (
-          <p className="text-xs text-cyan-200" role="status">Checking the PDF language…</p>
-        )}
-
-        {/* Translation Mode */}
-        <div className="space-y-2">
-          <label className="text-sm text-gray-400">Translation Style</label>
-          <div className="flex gap-2">
-            <button
-              onClick={() => setTranslationMode("formal")}
-              className={`flex-1 px-4 py-2 rounded-lg transition ${
-                translationMode === "formal"
-                  ? "bg-cyan-500/20 border-2 border-cyan-500 text-cyan-300"
-                  : "bg-white/5 border border-white/10 text-gray-400 hover:bg-white/10"
-              }`}
-            >
-              Formal
-            </button>
-            <button
-              onClick={() => setTranslationMode("general")}
-              className={`flex-1 px-4 py-2 rounded-lg transition ${
-                translationMode === "general"
-                  ? "bg-cyan-500/20 border-2 border-cyan-500 text-cyan-300"
-                  : "bg-white/5 border border-white/10 text-gray-400 hover:bg-white/10"
-              }`}
-            >
-              General
-            </button>
-            <button
-              onClick={() => setTranslationMode("casual")}
-              className={`flex-1 px-4 py-2 rounded-lg transition ${
-                translationMode === "casual"
-                  ? "bg-cyan-500/20 border-2 border-cyan-500 text-cyan-300"
-                  : "bg-white/5 border border-white/10 text-gray-400 hover:bg-white/10"
-              }`}
-            >
-              Casual
-            </button>
-          </div>
-          <p className="text-xs text-gray-400" role="note">
-            {translationMode === "formal" &&
-              "Best for legal, government and official documents. Sarvam preserves names, dates, seals, tables and formal wording."}
-            {translationMode === "general" &&
-              "Best for textbooks, student books and study notes. Sarvam preserves headings, lists, tables and readable structure."}
-            {translationMode === "casual" &&
-              "Best for informal books and personal notes. Sarvam uses natural, easy-to-read language while preserving the full layout."}
-          </p>
-          <p className="text-[11px] text-cyan-200/70">
-            Sarvam’s OCR/layout parsing is added only for scanned or low-text PDFs; ordinary PDFs use the faster direct document-translation path.
-          </p>
-        </div>
-      </div>
+    <div className="space-y-3 sm:space-y-4">
+      <PageIntro title="Translate" accent="your PDF">
+        Preview the first page for free with Sarvam AI. No sign-up required.
+      </PageIntro>
 
       {/* File Upload */}
       <div
-        {...getRootProps()}
+        {...getRootProps({role: "button", "aria-label": file ? "Replace PDF" : "Upload PDF"})}
         className={`
-          relative rounded-2xl border-2 border-dashed p-12 text-center cursor-pointer
+          relative rounded-2xl border-2 border-dashed px-4 py-3 sm:py-5 text-center cursor-pointer
           transition-all duration-300
           ${
             isDragActive
@@ -375,46 +215,103 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
         <input {...getInputProps()} />
 
         {file ? (
-          <div className="space-y-3">
-            <FileText className="w-12 h-12 mx-auto text-green-400" />
+          <div className="space-y-1">
+            <FileText className="w-8 h-8 mx-auto text-green-400" />
             <div>
-              <p className="text-white font-medium">{file.name}</p>
+              <p className="break-all text-white font-medium">{file.name}</p>
               <p className="text-sm text-gray-400">
                 {(file.size / 1024 / 1024).toFixed(2)} MB
               </p>
             </div>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-slate-400">
               Click or drag to replace
             </p>
           </div>
         ) : (
-          <div className="space-y-3">
-            <Upload className="w-12 h-12 mx-auto text-gray-400" />
+          <div className="space-y-1">
+            <Upload className="w-8 h-8 mx-auto text-cyan-300" />
             <div>
               <p className="text-white font-medium">
                 {isDragActive ? "Drop your PDF here" : "Upload PDF"}
               </p>
               <p className="text-sm text-gray-400 mt-1">
-                Click to browse or drag and drop
+                Choose a file or drag it here
               </p>
             </div>
-            <p className="text-xs text-gray-500">
-              Maximum file size: {MAX_FILE_SIZE_MB}MB
+            <p className="text-xs text-slate-400">
+              Digital or scanned PDF · Up to {MAX_FILE_SIZE_MB} MB
             </p>
           </div>
         )}
       </div>
 
-      <p className="text-center text-xs text-gray-500">
-        Best results with digital PDFs. Scanned or image-only documents use the compatible text-output mode.
-      </p>
+      <section aria-label="Translation settings" className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.04] p-4 sm:p-5">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2 sm:gap-4">
+          {(["From", "Swap", "To"] as const).map((label) => label === "Swap" ? (
+            <button key={label} onClick={swapLanguages} aria-label="Swap languages" title="Swap languages"
+              className="grid h-11 w-10 place-items-center rounded-lg text-cyan-300 hover:bg-white/10">
+              <ArrowLeftRight size={19} />
+            </button>
+          ) : (
+            <label key={label} className="min-w-0 text-sm text-slate-300">
+              {label}
+              <span className="relative mt-1.5 block">
+              <select
+                value={label === "From" ? sourceLanguage : targetLanguage}
+                onChange={(e) => (label === "From" ? setSourceLanguage : setTargetLanguage)(e.target.value)}
+                className="h-11 w-full rounded-lg border border-white/15 bg-slate-900 px-2 text-base text-white focus:border-cyan-400 sm:px-3"
+              >
+                {PRIMARY_LANGUAGES.map(lang => (
+                  <option key={lang} value={lang}>
+                    {SUPPORTED_LANGUAGES[lang as keyof typeof SUPPORTED_LANGUAGES].name}
+                  </option>
+                ))}
+              </select>
+              <span aria-hidden="true" className="pointer-events-none absolute inset-y-1 left-1 right-5 flex items-center bg-slate-900 pl-1 capitalize text-white sm:hidden">
+                {label === "From" ? sourceLanguage : targetLanguage}
+              </span>
+              </span>
+            </label>
+          ))}
+        </div>
+        {sameLanguage && !detectedLanguage && (
+          <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-200">
+            Select a different language in “To” to create a translation.
+          </div>
+        )}
+        {detectedLanguage && sameLanguage && (
+          <div className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-100" role="alert">
+            This PDF appears to be {SUPPORTED_LANGUAGES[detectedLanguage as keyof typeof SUPPORTED_LANGUAGES]?.name ?? detectedLanguage}, the same as your target language. Please choose a different “To” language before translating.
+          </div>
+        )}
+        {detectingLanguage && (
+          <p className="text-xs text-cyan-200" role="status">Checking the PDF language…</p>
+        )}
 
-      <label className="flex items-start gap-3 rounded-lg border border-white/10 bg-white/5 p-4 text-left text-sm text-gray-300">
+        <fieldset>
+          <legend className="mb-2 text-sm text-slate-300">Translation style</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {(["formal", "general", "casual"] as const).map(mode => (
+              <button key={mode} onClick={() => setTranslationMode(mode)} aria-pressed={translationMode === mode}
+                className="min-h-11 rounded-lg border border-white/10 text-sm capitalize text-slate-300 hover:bg-white/5 aria-pressed:border-cyan-400 aria-pressed:bg-cyan-400/10 aria-pressed:text-cyan-200">
+                {mode}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-sm text-slate-300" aria-live="polite">
+            {translationMode === "formal" && "For legal documents, government forms and official letters."}
+            {translationMode === "general" && "For textbooks, study guides and class notes."}
+            {translationMode === "casual" && "For personal notes, informal writing and AI-generated books."}
+          </p>
+        </fieldset>
+      </section>
+
+      <label className="flex items-start gap-3 px-1 text-left text-sm text-gray-300">
         <input
           type="checkbox"
           checked={privacyConsent}
           onChange={(event) => setPrivacyConsent(event.target.checked)}
-          className="mt-1 h-4 w-4 accent-cyan-500"
+          className="mt-1 h-4 w-4 shrink-0 accent-cyan-500"
         />
         <span>
           I agree that LipiTranslate may temporarily process this PDF and extracted text to provide translation and OCR. I have read the{" "}
@@ -434,10 +331,8 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
       <button
         onClick={handleTranslate}
         disabled={!file || !privacyConsent || isUploading || sameLanguage}
-        className="w-full py-4 rounded-xl font-semibold text-white
-          bg-gradient-to-r from-indigo-600 to-cyan-600
-          hover:from-indigo-500 hover:to-cyan-500
-          disabled:opacity-50 disabled:cursor-not-allowed
+        className="w-full py-4 rounded-xl font-semibold text-slate-950 bg-cyan-400 enabled:hover:bg-cyan-300
+          disabled:opacity-60 disabled:cursor-not-allowed
           transition shadow-lg hover:shadow-cyan-500/25
           flex items-center justify-center gap-2"
       >
@@ -449,7 +344,7 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
         ) : (
           <>
             <Zap className="w-5 h-5" />
-            <span>Create 1-Page Free Preview</span>
+            <span>Preview first page free</span>
           </>
         )}
       </button>

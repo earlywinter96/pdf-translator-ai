@@ -1,0 +1,72 @@
+:root {
+  --hero-glow: radial-gradient(ellipse at 50% 28%, #10264c 0%, #07142d 43%, #020617 80%);
+  --grid-line: #67e8f91a;
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #fcfaf4;
+  --foreground: #102137;
+  --paper: url("/paper-grain.svg"), radial-gradient(ellipse at 50% 16%, #fffef9, var(--background) 55%, #f7f3e9);
+  --hero-glow: none;
+  --grid-line: transparent;
+  --accent: #007970;
+  --primary: var(--accent);
+  --surface: #ffffff;
+  --line: #dedfd8;
+}
+:root[data-theme="light"] .theme-moon,
+:root:not([data-theme="light"]) .theme-sun { display: none; }
+
+/* Only style the app chrome. Embedded PDFs, images and canvas pixels keep their own colours. */
+html[data-theme="light"] {
+  & ::selection { background: #a1e7d9; color: #102137; }
+  & body { background-color: var(--background); background-image: var(--paper); }
+  & main .bg-\[\#020617\] { background-color: transparent; }
+  & nav .bg-\[\#020617\] { background-color: var(--surface); }
+  & nav, & .bg-\[\#07182a\]\/95 { background-color: #fffffff7; }
+  & footer { background-color: var(--surface); }
+  & .lipi-page, & .from-\[\#020617\] { background: transparent; }
+  & .from-slate-900 { background: var(--surface); }
+  & :is(.bg-slate-900, .bg-gray-800, .bg-gray-900, .bg-white\/5, .bg-white\/10,
+    .bg-white\/\[0\.04\], .bg-slate-900\/60, .bg-slate-900\/65, .bg-slate-900\/70,
+    .bg-slate-950\/30, .bg-slate-950\/40, .bg-slate-950\/70, .bg-black\/20, .bg-black\/30) {
+    background-color: white;
+  }
+  & :is(.border-gray-800, .border-slate-800, .border-white\/10, .border-white\/15,
+    .border-white\/20, .border-slate-500\/60) { border-color: var(--line); }
+  & main :is(section,div).rounded-2xl.border:is(.bg-white\/5,.bg-white\/\[0\.04\],.bg-cyan-400\/5,.bg-slate-900\/60,.bg-slate-900\/65,.bg-slate-900\/70) {
+    background-color: var(--surface);
+    border-color: var(--line);
+    box-shadow: 0 2px 4px #0f172a05, 0 8px 24px #0f172a08;
+  }
+  & .lipi-page .border-dashed.border-white\/20 { border-color: #75b5ac; }
+  & .lipi-page button[aria-pressed="true"] { background-color: #e2f5ef; border-color: var(--accent); }
+  & :is(.text-white, .text-gray-100, .text-gray-200, .text-slate-200) { color: #102137; }
+  & :is(.text-gray-300, .text-slate-300, .text-gray-400, .text-slate-400) { color: #39485a; }
+  & :is(.text-gray-500, .text-slate-500) { color: #475569; }
+  & :is(.text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400, .text-cyan-500,
+    .aria-pressed\:text-cyan-300[aria-pressed=true], .aria-pressed\:text-cyan-200[aria-pressed=true]) { color: var(--accent); }
+  & h1 .from-cyan-200 { background-image: none; color: var(--accent); }
+  & :is(h1 .text-cyan-400, .text-cyan-500, svg.text-cyan-400) { color: var(--accent); }
+  & main a.text-cyan-300 { color: #00685f; font-weight: 600; }
+  & main a.border-slate-500\/60 { border-color: #cbd5e1; box-shadow: 0 2px 4px #0f172a0a; }
+  & :is(.text-amber-100,.text-amber-200,.text-amber-400) { color: #92400e; }
+  & :is(.text-green-300,.text-green-400,.text-emerald-300,.text-emerald-400) { color: #047857; }
+  & :is(.text-red-300,.text-red-400,.text-rose-200,.text-rose-300,.text-rose-400) { color: #be123c; }
+  & :is(.text-blue-300,.text-blue-400) { color: #1d4ed8; }
+  & :is(.text-purple-300,.text-purple-400,.text-pink-400) { color: #7e22ce; }
+  & :is(.bg-cyan-400,.faq-launcher) { background: var(--accent); color: white; }
+  & :is(a,button):is(.bg-cyan-400,.from-indigo-600) {
+    background: var(--primary);
+    color: white;
+    box-shadow: 0 4px 12px #00797024;
+  }
+  & :is(a,button):is(.bg-cyan-400,.from-indigo-600):hover:not(:disabled) { background: #005b54; }
+  & .faq-launcher { background: #102137; border-color: #102137; box-shadow: 0 4px 14px #1021371a; }
+  & :is(.hover\:text-white:hover,.hover\:text-cyan-300:hover,.hover\:text-cyan-400:hover) { color: #005b54; }
+  & :is(.hover\:bg-gray-800:hover,.hover\:bg-white\/5:hover,.hover\:bg-white\/10:hover) { background-color: #e4f4ef; }
+  & :is(button,a).text-white:is([class*="bg-gradient"],.bg-cyan-600,.bg-purple-600) { color: white; }
+  & :is(.bg-\[\#020617\]\/90, .bg-cyan-950\/30) { background-color: #faf9f5f5; }
+  & :is(button,a).bg-white { box-shadow: inset 0 0 0 1px #cbd5e1; }
+}

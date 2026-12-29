@@ -100,7 +100,7 @@ export default function FaqOrb() {
           </div>
         </section>
       )}
-      <button onClick={() => setOpen((value) => { if (!value) { trackSiteInteraction("faq_opened"); trackSiteInteraction("faq_chat_started"); } return !value; })} className="group flex items-center gap-2 rounded-full border border-cyan-300/60 bg-gradient-to-br from-cyan-300 to-cyan-600 px-2.5 py-2 text-slate-950 shadow-lg shadow-cyan-500/30 transition hover:scale-105" aria-label={open ? "Close FAQ help" : "Open FAQ help"}>
+      <button onClick={() => setOpen((value) => { if (!value) { trackSiteInteraction("faq_opened"); trackSiteInteraction("faq_chat_started"); } return !value; })} className="faq-launcher group flex items-center gap-2 rounded-full border border-cyan-300/60 bg-gradient-to-br from-cyan-300 to-cyan-600 px-2.5 py-2 text-slate-950 shadow-lg shadow-cyan-500/30 transition hover:scale-105" aria-label={open ? "Close FAQ help" : "Open FAQ help"}>
         <span className="relative grid h-9 w-9 place-items-center rounded-full bg-slate-950/15">
           <Bot className="h-5 w-5" />
           <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-cyan-300 bg-emerald-400" />

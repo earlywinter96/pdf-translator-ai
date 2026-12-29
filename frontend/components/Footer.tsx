@@ -27,8 +27,8 @@ export default function Footer() {
               </span>
             </Link>
             <p className="text-gray-400 text-sm">
-              Free AI-powered PDF translation for Gujarati, Hindi, Marathi, and
-              English. OCR support for scanned documents.
+              PDF translation for Gujarati, Hindi, Marathi, and
+              English. Preview the first page for free, including scanned PDFs.
             </p>
           </div>
 
@@ -133,7 +133,7 @@ export default function Footer() {
 
         <div className="mt-8 pt-8 border-t border-gray-800 flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-gray-400">
   <span>
-    © 2025 LipiTranslate.in. All rights reserved.
+    © {new Date().getFullYear()} LipiTranslate.in. All rights reserved.
   </span>
 
   <DeveloperSignature />

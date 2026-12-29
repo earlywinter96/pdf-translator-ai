@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import "./theme.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import VisitTracker from "@/components/VisitTracker";
@@ -83,7 +84,24 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Resolve the device preference before the first paint. */}
+        <script dangerouslySetInnerHTML={{ __html: `
+          (() => {
+            const root = document.documentElement;
+            let choice = "system";
+            try {
+              const saved = localStorage.getItem("lipi-theme");
+              if (saved === "dark" || saved === "light") choice = saved;
+            } catch {}
+            root.dataset.preference = choice;
+            root.dataset.theme = choice === "system"
+              ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+              : choice;
+          })();
+        ` }} />
+      </head>
       <body
         className={`${inter.variable} bg-[#020617] text-gray-200 antialiased`}
       >

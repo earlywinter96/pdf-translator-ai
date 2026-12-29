@@ -1,72 +1,33 @@
 import Link from "next/link";
+import { InfoPage, PageIntro } from "@/components/PageIntro";
+
+export const metadata = { title: "Privacy Policy" };
+
+const sections = [
+  ["Your PDF and extracted text", "We process your PDF to identify its language, read its contents, estimate the price and generate your preview and translated document. Sarvam AI handles translation and reads scanned pages using OCR. If you choose Visualize PDF, Google Gemini processes the document for that feature."],
+  ["Temporary storage and deletion", "We temporarily store uploads and generated files so you can compare and download them. Scheduled cleanup removes these working files. Download your result when it’s ready, as the link can expire."],
+  ["Quality monitoring", "To check translation quality and investigate problems, our team may receive copies of the original and translated first pages through a third-party monitoring channel. The automatic cleanup of working files does not cover those copies."],
+  ["Site activity", "We use analytics and error reports to understand how people use LipiTranslate.in and where previews or downloads fail. Reports may include file names, page counts, language choices, device type and approximate location."],
+  ["Payments", "Razorpay processes payments. We use order details, payment identifiers and verification status to unlock the translation you purchased."],
+  ["Enterprise access", "When you register for Enterprise access, we save your email address and sign-in details to manage access and send launch updates. Contact us if you want to leave the waitlist."],
+];
 
 export default function PrivacyPage() {
   return (
-    <main className="relative min-h-screen bg-gradient-to-br from-[#020617] to-black px-6 overflow-hidden">
-
-      {/* Background glow */}
-      <div className="pointer-events-none absolute inset-0 flex justify-center">
-        <div className="w-[700px] h-[700px] bg-cyan-500/15 blur-[150px] rounded-full -translate-y-1/3" />
+    <InfoPage>
+      <PageIntro title="Privacy" accent="Policy">
+        How LipiTranslate.in handles your documents and account information.
+      </PageIntro>
+      <div className="mx-auto max-w-2xl">
+        <p className="mb-2 text-sm text-slate-400">Last updated 29 December 2026</p>
+        {sections.map(([heading, text]) => (
+          <section key={heading} className="border-b border-white/10 py-5">
+            <h2 className="mb-2 text-lg font-semibold text-white">{heading}</h2>
+            <p className="leading-7 text-slate-300">{text}</p>
+          </section>
+        ))}
+        <p className="pt-6 text-slate-300">For privacy questions or deletion requests, <Link href="/contact" className="text-cyan-300 underline underline-offset-4">contact us</Link>.</p>
       </div>
-
-      <div className="relative max-w-3xl mx-auto pt-28 pb-24 space-y-10">
-
-        {/* Header */}
-        <header className="text-center space-y-3">
-          <h1 className="text-3xl md:text-4xl font-bold text-white tracking-tight">
-            Privacy Policy
-          </h1>
-          <p className="text-gray-400">
-            How your documents are handled and protected
-          </p>
-        </header>
-
-        {/* Content */}
-        <section className="rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 shadow-xl p-8 md:p-10 space-y-6 text-gray-300 leading-relaxed">
-          
-          <div>
-            <h2 className="text-lg font-semibold text-white mb-3">Document Processing</h2>
-            <p>
-              This tool is designed with document privacy as a core principle. Uploaded PDFs are processed only for translation and are not retained beyond the processing window.
-            </p>
-          </div>
-
-          <div>
-            <h2 className="text-lg font-semibold text-white mb-3">Automatic Deletion</h2>
-            <p>
-              Files are stored temporarily during translation and are automatically deleted after processing completes. Translated outputs are generated for immediate download only.
-            </p>
-          </div>
-
-          <div>
-            <h2 className="text-lg font-semibold text-white mb-3">No Data Reuse</h2>
-            <p>
-              We do not analyze, reuse, or share uploaded documents. Content is not used for training AI models, analytics, or third-party services beyond the translation process itself.
-            </p>
-          </div>
-
-          <div>
-            <h2 className="text-lg font-semibold text-white mb-3">Third-Party AI</h2>
-            <p>
-              PDF translation and scanned-document OCR use Sarvam AI (Sarvam Translate and Sarvam Vision). Google Gemini is used only when you explicitly choose the separate PDF visualization feature; it is not used to translate PDFs. No document data is permanently stored by this service. Requests are processed in real-time and discarded immediately.
-            </p>
-          </div>
-
-          <div className="bg-cyan-500/10 border border-cyan-500/30 rounded-lg p-4">
-            <p className="text-sm text-cyan-200">
-              <strong>🔒 Security Note:</strong> All file transfers use encrypted connections. Documents exist only in memory during processing and are never written to permanent storage.
-            </p>
-          </div>
-
-        </section>
-
-        {/* Footer */}
-        <footer className="text-center text-sm text-gray-400 border-t border-white/10 pt-6">
-          Last updated: January 2026 • If you have privacy questions, please{" "}
-          <Link href="/contact" className="text-cyan-400 hover:text-cyan-300 underline">contact us</Link>
-        </footer>
-
-      </div>
-    </main>
+    </InfoPage>
   );
 }
