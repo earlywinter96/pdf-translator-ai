@@ -87,7 +87,15 @@ export default function EnterpriseAccess() {
       <div className="mb-3 text-xs font-semibold tracking-[0.2em] text-cyan-300">ENTERPRISE ACCESS</div>
       <h1 className="text-3xl font-semibold text-white">Sign in or create an account</h1>
       <p className="mx-auto mt-3 max-w-lg text-gray-400">Sign in to register your interest in LipiTranslate.in Enterprise. Plans are coming soon.</p>
-      <button onClick={signIn} className="mt-7 rounded-xl bg-white px-6 py-3 font-semibold text-slate-900 transition hover:bg-cyan-50">Continue with Google</button>
+      <button type="button" onClick={signIn} className="mt-7 inline-flex w-full max-w-sm items-center justify-center gap-3 rounded-xl bg-white px-3 py-3 font-semibold text-slate-900 transition hover:bg-cyan-50">
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0">
+          <path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.3h6a5.1 5.1 0 0 1-2.2 3.3v2.8h3.6c2.1-1.9 3.2-4.8 3.2-8.2Z"/>
+          <path fill="#34A853" d="M12 23c3 0 5.5-1 7.4-2.6l-3.6-2.8a6.7 6.7 0 0 1-10-3.5H2.1V17A11 11 0 0 0 12 23Z"/>
+          <path fill="#FBBC05" d="M5.8 14.1a7 7 0 0 1 0-4.2V7H2.1a11 11 0 0 0 0 10Z"/>
+          <path fill="#EA4335" d="M12 5.4c1.7 0 3.2.6 4.3 1.7l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.9A6.6 6.6 0 0 1 12 5.4Z"/>
+        </svg>
+        Continue with Google
+      </button>
       {!firebaseConfigError && <EnterpriseEmail api={API_BASE} />}
       {error && <p className="mt-4 text-sm text-rose-300" role="alert">{error}</p>}
     </div>;
