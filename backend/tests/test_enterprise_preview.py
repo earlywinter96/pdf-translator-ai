@@ -15,14 +15,18 @@ class EnterprisePreviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(error.exception.status_code, 401)
 
     async def test_other_accounts_and_unverified_owner_denied(self):
-        for email, verified in [("user@example.com", True), ("lipitranslate.general@gmail.com", False)]:
+        for email, verified in [
+            ("user@example.com", True),
+            ("lipitranslate.general@gmail.com", True),
+            ("founder@lipitranslate.in", False),
+        ]:
             with patch("app.main._require_firebase_user", return_value={"email": email, "email_verified": verified}):
                 with self.assertRaises(HTTPException) as error:
                     await enterprise_plans("Bearer test")
                 self.assertEqual(error.exception.status_code, 403)
 
     async def test_verified_owner_catalog(self):
-        claims = {"email": "LipiTranslate.General@gmail.com", "email_verified": True}
+        claims = {"email": "Founder@LipiTranslate.in", "email_verified": True}
         with patch("app.main._require_firebase_user", return_value=claims):
             response = await enterprise_plans("Bearer test")
         self.assertIn("no-store", response.headers["cache-control"])

@@ -340,7 +340,7 @@ def enterprise_verify(body: enterprise_otp.Verification):
 def _enterprise_owner(claims: dict) -> bool:
     return (
         claims.get("email_verified") is True
-        and (claims.get("email") or "").strip().lower() == "lipitranslate.general@gmail.com"
+        and (claims.get("email") or "").strip().lower() == "founder@lipitranslate.in"
     )
 
 
