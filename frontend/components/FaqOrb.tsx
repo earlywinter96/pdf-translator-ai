@@ -1,5 +1,6 @@
 "use client";
 
+import { SUPPORT_EMAIL } from "@/lib/contact";
 import { FormEvent, useState } from "react";
 import { Bot, LoaderCircle, Send, X } from "lucide-react";
 import { reportSiteError, trackSiteInteraction } from "@/lib/analytics";
@@ -46,7 +47,7 @@ export default function FaqOrb() {
       reportSiteError(error, "support_chat");
       setMessages((current) => [...current, {
         role: "assistant",
-        content: "I couldn’t connect just now. Please email lipitranslate.general@gmail.com with your question or suggestion.",
+        content: `I couldn’t connect just now. Please email ${SUPPORT_EMAIL} with your question or suggestion.`,
       }]);
     } finally {
       setLoading(false);
@@ -94,7 +95,7 @@ export default function FaqOrb() {
             ) : (
               <div className="rounded-xl border border-cyan-300/20 bg-slate-950/40 p-3 text-sm text-gray-200">
                 <p className="font-medium text-white">Quick support limit reached.</p>
-                <p className="mt-1 leading-relaxed">Please email your query or suggestion to <a href="mailto:lipitranslate.general@gmail.com" className="text-cyan-300 underline underline-offset-2">lipitranslate.general@gmail.com</a>.</p>
+                <p className="mt-1 leading-relaxed">Please email your query or suggestion to <a href={`mailto:${SUPPORT_EMAIL}`} className="text-cyan-300 underline underline-offset-2">{SUPPORT_EMAIL}</a>.</p>
               </div>
             )}
           </div>

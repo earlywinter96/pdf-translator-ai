@@ -134,4 +134,4 @@ Copyright © 2026 Hemant Solanki / LipiTranslate.
 
 The source code is publicly available for viewing and evaluation purposes. Commercial use, redistribution, modification, or creation of derivative works requires prior written permission.
 
-For commercial licensing or collaboration inquiries, please contact [lipitranslate.general@gmail.com](mailto:lipitranslate.general@gmail.com).
+For commercial licensing or collaboration inquiries, please contact [sales@lipitranslate.in](mailto:sales@lipitranslate.in).

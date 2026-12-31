@@ -475,7 +475,8 @@ async def record_site_error(event: SiteErrorEvent):
 # SITE-ONLY SUPPORT ASSISTANT
 # ============================================================================
 
-SUPPORT_EMAIL = "lipitranslate.general@gmail.com"
+SUPPORT_EMAIL = "support@lipitranslate.in"
+SALES_EMAIL = "sales@lipitranslate.in"
 SARVAM_CHAT_URL = "https://api.sarvam.ai/v1/chat/completions"
 SARVAM_CHAT_MODEL = os.getenv("SARVAM_CHAT_MODEL", "sarvam-105b-conversations")
 MAX_SUPPORT_MESSAGE_LENGTH = 600
@@ -486,10 +487,10 @@ MAX_SUPPORT_CONVERSATIONS = 5
 SUPPORT_CHAT_USAGE: dict[str, tuple[int, float]] = {}
 SUPPORT_CHAT_SESSION_TTL_SECONDS = 24 * 60 * 60
 
-SUPPORT_SYSTEM_PROMPT = """You are Lipi Assistant, the short support helper for the LipiTranslate website.
+SUPPORT_SYSTEM_PROMPT = f"""You are Lipi Assistant, the short support helper for the LipiTranslate website.
 Answer only questions about LipiTranslate. Never answer general knowledge, personal, legal, medical,
 political, coding, or other unrelated questions. For an unrelated request, politely say you can only
-help with LipiTranslate and direct the visitor to lipitranslate.general@gmail.com.
+help with LipiTranslate and direct the visitor to {SUPPORT_EMAIL}.
 
 Verified LipiTranslate facts:
 - LipiTranslate.in is the commercial PDF translation service founded and developed by Hemant Solanki.
@@ -502,8 +503,9 @@ Verified LipiTranslate facts:
 - The service aims to preserve the original PDF's layout, headings, images, and formatting where possible,
   but complex scans, handwriting, unusual fonts, and dense tables can affect the result.
 - Gujarati, Hindi, Marathi and English are currently supported. Additional languages are in development.
-- For a question, suggestion, payment issue, or a document-specific issue, direct the visitor to
-  lipitranslate.general@gmail.com. Do not invent refund policies, turnaround guarantees, storage claims,
+- For Enterprise access, sales or plan enquiries, direct the visitor to {SALES_EMAIL}.
+- For a general question, suggestion, payment issue, or a document-specific issue, direct the visitor to
+  {SUPPORT_EMAIL}. Do not invent refund policies, turnaround guarantees, storage claims,
   prices, technical guarantees, or founder details beyond the facts above.
 
 Be concise, friendly, and practical. Answer in the visitor's language when possible. Do not mention
@@ -524,6 +526,8 @@ class SupportChatRequest(BaseModel):
 def _support_fallback_answer(message: str) -> str:
     """Useful safe response when the chat model is unavailable or rate limited."""
     query = message.lower()
+    if "enterprise" in query or "sales" in query:
+        return f"For Enterprise access and plan enquiries, email {SALES_EMAIL}."
     if any(word in query for word in ("free", "preview", "first page", "1 page")):
         return "You can check a translated first-page preview free before paying. Only that preview page is processed before you choose a paid unlock."
     if any(word in query for word in ("price", "pricing", "cost", "charge", "how much", "rate")):
@@ -580,7 +584,7 @@ async def site_support_chat(request: SupportChatRequest):
     fallback = _support_fallback_answer(message)
     # Do not spend paid chat tokens on a clearly unrelated request. This is a
     # support assistant, not a general-purpose chatbot.
-    topic_pattern = r"lipi|website|site|owner|founder|company|about|translate|translation|pdf|preview|page|pay|payment|price|cost|razorpay|ocr|scan|format|layout|quality|language|gujarati|hindi|marathi|english|gemini|visuali[sz]|support|contact|suggestion|upload|download"
+    topic_pattern = r"enterprise|sales|lipi|website|site|owner|founder|company|about|translate|translation|pdf|preview|page|pay|payment|price|cost|razorpay|ocr|scan|format|layout|quality|language|gujarati|hindi|marathi|english|gemini|visuali[sz]|support|contact|suggestion|upload|download"
     if not re.search(topic_pattern, message, flags=re.IGNORECASE):
         return {"answer": fallback, "provider": "site_only_guard", "questions_remaining": MAX_SUPPORT_CONVERSATIONS - question_count - 1}
     if not api_key:

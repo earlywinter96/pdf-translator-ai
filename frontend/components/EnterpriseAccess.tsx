@@ -1,5 +1,6 @@
 "use client";
 
+import { SALES_EMAIL } from "@/lib/contact";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
@@ -8,6 +9,15 @@ import { firebaseAuth, firebaseConfigError } from "@/lib/firebase";
 import EnterpriseEmail from "./EnterpriseEmail";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "https://lipitranslate-api-500686400179.us-central1.run.app";
+
+function EnterpriseContact() {
+  return (
+    <p className="mt-5 text-center text-sm text-gray-300">
+      Questions about Enterprise access?{" "}
+      <a className="break-all text-cyan-300 hover:underline" href={`mailto:${SALES_EMAIL}`}>{SALES_EMAIL}</a>
+    </p>
+  );
+}
 
 export default function EnterpriseAccess() {
   const router = useRouter();
@@ -97,6 +107,7 @@ export default function EnterpriseAccess() {
         Continue with Google
       </button>
       {!firebaseConfigError && <EnterpriseEmail api={API_BASE} />}
+      <EnterpriseContact />
       {error && <p className="mt-4 text-sm text-rose-300" role="alert">{error}</p>}
     </div>;
   }
@@ -112,6 +123,7 @@ export default function EnterpriseAccess() {
       <label className="mt-5 block text-left text-xs font-semibold uppercase tracking-[0.16em] text-cyan-200" htmlFor="enterprise-email">Launch email</label>
       <input id="enterprise-email" className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm text-gray-200" value={registeredEmail || user.email || "Email unavailable"} readOnly aria-describedby="enterprise-email-help" />
       <p id="enterprise-email-help" className="mt-2 text-xs text-gray-500">This is the email address we’ll use for the Enterprise launch invitation.</p>
+      <EnterpriseContact />
       {error && <p className="mt-3 text-sm text-rose-300" role="alert">{error}</p>}
     </div>
   </div>;

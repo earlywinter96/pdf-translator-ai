@@ -1,3 +1,4 @@
+import { SALES_EMAIL, SUPPORT_EMAIL } from "@/lib/contact";
 import { Github, Linkedin, Globe, Mail, Instagram, ArrowUpRight } from "lucide-react";
 import { InfoPage, PageIntro } from "@/components/PageIntro";
 
@@ -23,10 +24,14 @@ export default function ContactPage() {
       </PageIntro>
       <section className="rounded-2xl border border-cyan-300/20 bg-cyan-400/5 px-4 py-7 text-center">
         <h2 className="mb-2 text-sm font-medium text-slate-200">Email support</h2>
-        <a href="mailto:lipitranslate.general@gmail.com" className="inline-flex max-w-full items-center gap-2 break-all text-base font-semibold text-cyan-300 hover:underline sm:text-2xl">
-          <Mail className="hidden sm:block" aria-hidden="true" />lipitranslate.general@gmail.com
+        <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-flex max-w-full items-center gap-2 break-all text-base font-semibold text-cyan-300 hover:underline sm:text-2xl">
+          <Mail className="hidden sm:block" aria-hidden="true" />{SUPPORT_EMAIL}
         </a>
         <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-300">For payment issues, include your payment ID. Please leave out passwords, verification codes and sensitive documents.</p>
+        <h2 className="mb-2 mt-6 text-sm font-medium text-slate-200">Enterprise access and plan enquiries</h2>
+        <a href={`mailto:${SALES_EMAIL}`} className="inline-flex max-w-full items-center gap-2 break-all text-base font-semibold text-cyan-300 hover:underline sm:text-2xl">
+          <Mail className="hidden sm:block" aria-hidden="true" />{SALES_EMAIL}
+        </a>
       </section>
       <div className="grid gap-8 md:grid-cols-2 md:gap-12">
         {groups.map(({ title, links }) => (

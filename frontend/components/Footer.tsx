@@ -1,5 +1,6 @@
 "use client";
 
+import { SALES_EMAIL, SUPPORT_EMAIL } from "@/lib/contact";
 import Link from "next/link";
 import Image from "next/image";
 import DeveloperSignature from "@/components/DeveloperSignature";
@@ -109,12 +110,18 @@ export default function Footer() {
             </Link>
           </div>
 
-          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <FooterContactLink
-              href="mailto:lipitranslate.general@gmail.com"
+              href={`mailto:${SUPPORT_EMAIL}`}
               icon={<Mail className="h-4 w-4" aria-hidden="true" />}
               label="Email support"
-              value="lipitranslate.general@gmail.com"
+              value={SUPPORT_EMAIL}
+            />
+            <FooterContactLink
+              href={`mailto:${SALES_EMAIL}`}
+              icon={<Mail className="h-4 w-4" aria-hidden="true" />}
+              label="Enterprise enquiries"
+              value={SALES_EMAIL}
             />
             <FooterContactLink
               href="https://www.linkedin.com/company/lipitranslate.in?trk=public_post_follow-view-profile"
@@ -168,7 +175,7 @@ function FooterContactLink({
       </span>
       <span className="min-w-0">
         <span className="block text-sm font-medium text-gray-200">{label}</span>
-        <span className="block truncate text-xs text-gray-400">{value}</span>
+        <span className="block break-words text-xs text-gray-400">{value}</span>
       </span>
     </a>
   );

@@ -74,7 +74,7 @@ BUSINESS_INFO = {
     "theme_color": "#3399ff",
     "logo": "",
     "contact": {
-        "email": "lipitranslate.general@gmail.com",
+        "email": "support@lipitranslate.in",
         "phone": "+91-XXXXXXXXXX"
     }
 }
