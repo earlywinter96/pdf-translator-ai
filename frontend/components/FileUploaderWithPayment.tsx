@@ -6,6 +6,7 @@
 
 "use client";
 
+import { enterpriseRequest } from "@/lib/enterprise";
 import { useState, useCallback } from "react";
 import { Upload, FileText, ArrowLeftRight, Zap, AlertCircle } from "lucide-react";
 import { PageIntro } from "@/components/PageIntro";
@@ -23,6 +24,7 @@ interface Props {
     targetLanguage: string,
     payment?: PaymentQuote,
   ) => void;
+  enterprise?: { balance: number; translator: boolean; refresh: () => void };
   sessionId?: string | null;
 }
 
@@ -49,7 +51,8 @@ export interface PaymentQuote {
   }>;
 }
 
-export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Props) {
+export default function FileUploaderWithPayment({ onJobCreated, sessionId, enterprise }: Props) {
+  const [quote, setQuote] = useState<{ cost: number; pages: number; scans: number; id: string } | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [sourceLanguage, setSourceLanguage] = useState("gujarati");
   const [targetLanguage, setTargetLanguage] = useState("english");
@@ -81,6 +84,7 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
       return;
     }
     
+    setQuote(null);
     setFile(uploadedFile);
     setDetectedLanguage(null);
     setError(null);
@@ -137,6 +141,24 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
       console.log('   Mode:', translationMode);
       console.log('   Translator: Sarvam AI');
       
+      if (enterprise) {
+        const body = new FormData();
+        const id = quote?.id ?? crypto.randomUUID();
+        body.append("file", file);
+        body.append("source", sourceLanguage);
+        body.append("target", targetLanguage);
+        body.append("mode", translationMode);
+        body.append("consent", String(privacyConsent));
+        body.append("accepted", String(quote?.cost ?? 0));
+        body.append("request_id", id);
+        const result = await enterpriseRequest<{ cost: number; pages: number; scans: number; job_id?: string }>("translate", body);
+        if (!result.job_id) setQuote({ ...result, id });
+        else {
+          enterprise.refresh();
+          onJobCreated(result.job_id, sourceLanguage, targetLanguage);
+        }
+        return;
+      }
       // Upload PDF
       const result = await uploadPDFForTranslation({
         file,
@@ -182,6 +204,7 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
   // ============================================================================
 
   const swapLanguages = () => {
+    setQuote(null);
     const temp = sourceLanguage;
     setSourceLanguage(targetLanguage);
     setTargetLanguage(temp);
@@ -194,7 +217,7 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
   return (
     <div className="space-y-3 sm:space-y-4">
       <PageIntro title="Translate" accent="your PDF">
-        Preview the first page for free with Sarvam AI. No sign-up required.
+        {enterprise ? "Check the credit cost before translating." : "Preview the first page for free with Sarvam AI. No sign-up required."}
       </PageIntro>
 
       {/* File Upload */}
@@ -258,7 +281,7 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
               <span className="relative mt-1.5 block">
               <select
                 value={label === "From" ? sourceLanguage : targetLanguage}
-                onChange={(e) => (label === "From" ? setSourceLanguage : setTargetLanguage)(e.target.value)}
+                onChange={(e) => { setQuote(null); (label === "From" ? setSourceLanguage : setTargetLanguage)(e.target.value); }}
                 className="h-11 w-full rounded-lg border border-white/15 bg-slate-900 px-2 text-base text-white focus:border-cyan-400 sm:px-3"
               >
                 {PRIMARY_LANGUAGES.map(lang => (
@@ -292,7 +315,7 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
           <legend className="mb-2 text-sm text-slate-300">Translation style</legend>
           <div className="grid grid-cols-3 gap-2">
             {(["formal", "general", "casual"] as const).map(mode => (
-              <button key={mode} onClick={() => setTranslationMode(mode)} aria-pressed={translationMode === mode}
+              <button key={mode} onClick={() => { setQuote(null); setTranslationMode(mode); }} aria-pressed={translationMode === mode}
                 className="min-h-11 rounded-lg border border-white/10 text-sm capitalize text-slate-300 hover:bg-white/5 aria-pressed:border-cyan-400 aria-pressed:bg-cyan-400/10 aria-pressed:text-cyan-200">
                 {mode}
               </button>
@@ -327,10 +350,15 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
         </div>
       )}
 
+      {enterprise && quote && <div role="status" className="rounded-xl border border-cyan-400/30 bg-cyan-950/30 p-4">
+        <p>{quote.pages} page(s) · {quote.cost} credits · {enterprise.balance >= quote.cost ? `${enterprise.balance - quote.cost} remaining after translation` : "Add credits to continue"}</p>
+        {quote.scans > 0 && <p>{quote.scans} page(s) without readable text estimated at 2 credits each.</p>}
+        {!enterprise.translator && <p className="mt-2 text-amber-200">Translation is temporarily unavailable. No credits have been used.</p>}
+      </div>}
       {/* Translate Button */}
       <button
         onClick={handleTranslate}
-        disabled={!file || !privacyConsent || isUploading || sameLanguage}
+        disabled={!file || !privacyConsent || isUploading || sameLanguage || Boolean(enterprise && quote && (!enterprise.translator || quote.cost > enterprise.balance))}
         className="w-full py-4 rounded-xl font-semibold text-slate-950 bg-cyan-400 enabled:hover:bg-cyan-300
           disabled:opacity-60 disabled:cursor-not-allowed
           transition shadow-lg hover:shadow-cyan-500/25
@@ -344,7 +372,7 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId }: Pro
         ) : (
           <>
             <Zap className="w-5 h-5" />
-            <span>Preview first page free</span>
+            <span>{enterprise ? quote ? `Translate PDF · ${quote.cost} credits` : "Check credit cost" : "Preview first page free"}</span>
           </>
         )}
       </button>

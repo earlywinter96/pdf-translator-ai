@@ -6,12 +6,12 @@ import { onAuthStateChanged, signOut } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { firebaseAuth, firebaseConfigError } from "@/lib/firebase";
 
-
-
+import EnterpriseCheckout from "./EnterpriseCheckout";
+import { type Wallet } from "@/lib/enterprise";
 
 const api = process.env.NEXT_PUBLIC_API_BASE || "https://lipitranslate-api-500686400179.us-central1.run.app";
 type Plan = { name: string; amount_paise: number; credits: number; base: number; bonus: number };
-type Catalog = { plans: Plan[]; characters_per_credit: number };
+type Catalog = Wallet & { plans: Plan[]; characters_per_credit: number };
 
 export default function EnterprisePlans() {
   const router = useRouter();
@@ -32,7 +32,7 @@ export default function EnterprisePlans() {
       const { signal } = active;
       try {
         const token = await user.getIdToken();
-        const response = await fetch(`${api}/api/enterprise/plans`, {
+        const response = await fetch(`${api}/api/enterprise/account`, {
           headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal,
         });
         if (signal.aborted) return;
@@ -61,7 +61,7 @@ export default function EnterprisePlans() {
       <header className="my-10 text-center">
         <p className="text-xs font-semibold tracking-widest text-cyan-300">OWNER PREVIEW · NEW YEAR OFFER</p>
         <h1 className="mt-3 text-3xl font-bold text-white sm:text-4xl">Enterprise translation packs</h1>
-        <p className="mt-4 text-gray-300">Choose a pack to compare costs. All totals include bonus credits.</p>
+        <p className="mt-4 text-gray-300">Choose a prepaid pack for your workspace. All totals include bonus credits.</p>
       </header>
       <section aria-label="Translation packs" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {catalog.plans.map((item, index) => (
@@ -78,11 +78,8 @@ export default function EnterprisePlans() {
         <h2 aria-live="polite" className="font-semibold text-white">{plan.name} · ₹{(plan.amount_paise / 100 / plan.credits).toFixed(2)} per credit · Up to {plan.credits} pages</h2>
         <p className="mt-2 text-sm leading-6">Each page uses one credit per {limit} characters, rounded up. For example, a page with 2,000 characters uses two credits.</p>
       </section>
-
-      <div className="mt-6 flex flex-wrap justify-between gap-4 text-sm text-gray-400">
-        <p>Preview only. Selecting a pack won’t charge you or add credits.</p>
-        <button className="text-cyan-300" onClick={() => signOut(firebaseAuth)}>Sign out</button>
-      </div>
+      <EnterpriseCheckout name={plan.name} amount={plan.amount_paise / 100} wallet={catalog} />
+      <button className="mt-6 text-sm text-cyan-300" onClick={() => signOut(firebaseAuth)}>Sign out</button>
     </>
   );
 }

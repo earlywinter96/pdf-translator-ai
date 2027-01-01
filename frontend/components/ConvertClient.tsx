@@ -43,7 +43,8 @@ function getPollInterval(progress: number) {
   return 7000;
 }
 
-export default function ConvertClient() {
+export default function ConvertClient({ enterprise }: { enterprise?: { balance: number; translator: boolean; refresh: () => void } }) {
+  const refreshBalance = enterprise?.refresh;
   /* ============================================================================
      STATE
   ============================================================================ */
@@ -110,6 +111,7 @@ export default function ConvertClient() {
         // processing status with a premature ready screen.
         if (!isActiveRef.current || pollingRun !== pollGenerationRef.current) return;
 
+        if (data.status === "completed" || data.status === "failed") refreshBalance?.();
         setProgress(data.progress);
         setStatusMessage(data.message);
         setJobStatus(data.status);
@@ -197,7 +199,7 @@ export default function ConvertClient() {
       isActiveRef.current = false;
       if (timeoutId) clearTimeout(timeoutId);
     };
-  }, [jobId, translationRun]);
+  }, [jobId, translationRun, refreshBalance]);
 
   /* ============================================================================
      HANDLERS
@@ -335,9 +337,9 @@ export default function ConvertClient() {
         </div>
       )}
 
-      <div className={"relative max-w-4xl mx-auto pb-24 space-y-14 pt-8 sm:pt-10"}>
+      <div className={`relative max-w-4xl mx-auto pb-24 space-y-14 ${enterprise ? "pt-6" : "pt-8 sm:pt-10"}`}>
         {!jobId && (
-          <FileUploaderWithPayment onJobCreated={handleJobCreated} sessionId={sessionId} />
+          <FileUploaderWithPayment enterprise={enterprise} onJobCreated={handleJobCreated} sessionId={sessionId} />
         )}
 
         {jobId && jobStatus !== "completed" && jobStatus !== "failed" && (
