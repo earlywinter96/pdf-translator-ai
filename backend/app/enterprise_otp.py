@@ -7,7 +7,8 @@ import secrets
 import smtplib
 import ssl
 import time
-from email.message import EmailMessage
+
+from app.enterprise_email import CODE_MINUTES, sign_in_message
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
@@ -39,11 +40,7 @@ def digest(value):
 
 
 def deliver(email, code):
-    msg = EmailMessage()
-    msg["Subject"] = "Your LipiTranslate.in sign-in code"
-    msg["From"] = os.environ["ENTERPRISE_SMTP_FROM"]
-    msg["To"] = email
-    msg.set_content(f"Your Enterprise sign-in code is {code}. It expires in five minutes. Do not share it.")
+    msg = sign_in_message(os.environ["ENTERPRISE_SMTP_FROM"], email, code)
     with smtplib.SMTP(os.environ["ENTERPRISE_SMTP_HOST"], int(os.getenv("ENTERPRISE_SMTP_PORT", "587")), timeout=10) as client:
         client.starttls(context=ssl.create_default_context())
         client.login(os.environ["ENTERPRISE_SMTP_USER"], os.environ["ENTERPRISE_SMTP_PASSWORD"])
@@ -78,7 +75,7 @@ def issue(db, email):
 
 
 def valid(record, proof, now):
-    return (0 <= now - record.get("sent", 0) < 300 and record.get("attempts", 0) < 5
+    return (0 <= now - record.get("sent", 0) < CODE_MINUTES * 60 and record.get("attempts", 0) < 5
             and hmac.compare_digest(record.get("proof", ""), proof))
 
 
