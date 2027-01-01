@@ -308,6 +308,9 @@ class SiteErrorEvent(BaseModel):
 
 
 from app import enterprise_otp
+from app.payment.enterprise_live import router as enterprise_router
+
+app.include_router(enterprise_router)
 
 
 @app.get("/api/enterprise/auth/options")
@@ -1277,6 +1280,8 @@ async def translate_pdf_task(
                 if output_storage_uri:
                     set_job_metadata(job_id, output_storage_uri=output_storage_uri)
                 job = get_job(job_id) or {}
+                if job.get("enterprise_credits"):
+                    return
                 quote = job.get("payment_quote") or calculate_payment(
                     total_pages,
                     int(job.get("billable_characters", 0)),
@@ -1480,6 +1485,8 @@ async def translate_pdf_task(
 
         if page_limit is not None:
             job = get_job(job_id) or {}
+            if job.get("enterprise_credits"):
+                return
             quote = job.get("payment_quote") or calculate_payment(
                 total_pages,
                 int(job.get("billable_characters", 0)),
