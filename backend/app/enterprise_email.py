@@ -34,30 +34,30 @@ Need help? {SUPPORT}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Your Enterprise sign-in code</title>
 </head>
-<body style="margin:0;padding:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif">
+<body style="margin:0;padding:0;background:#fcfaf4;font-family:Arial,Helvetica,sans-serif">
 <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Use your six-digit code to sign in to LipiTranslate.in Enterprise. It expires in {CODE_MINUTES} minutes.</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fcfaf4">
 <tr><td align="center" style="padding:32px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #dce5ef;border-radius:16px">
-<tr><td bgcolor="#050c20" style="border-radius:15px 15px 0 0;padding:20px 6%">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #dedfd8;border-radius:16px;box-shadow:0 8px 24px #0f172a08">
+<tr><td bgcolor="#ffffff" style="border-radius:15px 15px 0 0;padding:20px 6%;border-bottom:1px solid #dedfd8">
 <table role="presentation" cellspacing="0" cellpadding="0"><tr>
-<td width="50"><img src="{LOGO}" alt="" width="40" height="40" style="display:block;border:0"></td>
-<td style="font:bold 22px Arial,sans-serif;color:#ffffff">Lipi<span style="color:#22d3ee">Translate.in</span></td>
+<td width="56"><img src="{LOGO}" alt="" width="46" height="46" style="display:block;border:0"></td>
+<td style="font:bold 24px Arial,sans-serif;color:#102137">Lipi<span style="color:#007970">Translate.in</span></td>
 </tr></table>
 </td></tr>
-<tr><td style="padding:32px 6% 26px;color:#334155;font:16px/24px Arial,sans-serif">
-<p style="margin:0 0 8px;color:#0e7490;font:bold 12px/18px Arial,sans-serif;letter-spacing:1.6px">ENTERPRISE ACCESS</p>
-<h1 style="margin:0 0 12px;color:#0f172a;font:bold 26px/32px Arial,sans-serif">Your sign-in code</h1>
-<p style="margin:0 0 22px">Enter this code on the Enterprise sign-in page to continue.</p>
+<tr><td style="padding:32px 6% 26px;color:#39485a;font:16px/24px Arial,sans-serif">
+<p style="margin:0 0 8px;color:#007970;font:bold 12px/18px Arial,sans-serif;letter-spacing:1.6px">ENTERPRISE ACCESS</p>
+<h1 style="margin:0 0 12px;color:#102137;font:bold 26px/32px Arial,sans-serif">Your sign-in code</h1>
+<p style="margin:0 0 22px">Enter this code to sign in to LipiTranslate.in Enterprise.</p>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-<tr><td align="center" bgcolor="#ecfeff" style="border:1px solid #a5e8ee;border-radius:12px;padding:20px 0">
-<div dir="ltr" style="color:#083344;font:bold 34px/42px 'Courier New',monospace;letter-spacing:6px;padding-left:6px;white-space:nowrap">{escape(code)}</div>
-<div style="margin-top:5px;color:#155e75;font:14px/20px Arial,sans-serif">Expires in {CODE_MINUTES} minutes</div>
+<tr><td align="center" bgcolor="#e2f5ef" style="border:1px solid #75b5ac;border-radius:12px;padding:20px 0">
+<div dir="ltr" style="color:#102137;font:bold 34px/42px 'Courier New',monospace;letter-spacing:6px;padding-left:6px;white-space:nowrap">{escape(code)}</div>
+<div style="margin-top:5px;color:#00685f;font:14px/20px Arial,sans-serif">Expires in {CODE_MINUTES} minutes</div>
 </td></tr></table>
 <p style="margin:22px 0 8px;font:14px/21px Arial,sans-serif"><strong>Keep this code private.</strong> Our team will never ask you for it.</p>
 <p style="margin:0;color:#475569;font:14px/21px Arial,sans-serif">If you didn’t request this code, you can ignore this email.</p>
 </td></tr>
-<tr><td style="padding:18px 6%;border-top:1px solid #e2e8f0;color:#475569;font:14px/21px Arial,sans-serif">Need help? <a href="mailto:{SUPPORT}" style="color:#0e7490;text-decoration:underline">{SUPPORT}</a></td></tr>
+<tr><td style="padding:18px 6%;border-top:1px solid #dedfd8;color:#475569;font:14px/21px Arial,sans-serif">Need help? <a href="mailto:{SUPPORT}" style="color:#007970;text-decoration:underline">{SUPPORT}</a></td></tr>
 </table>
 </td></tr></table>
 </body></html>""", subtype="html")
