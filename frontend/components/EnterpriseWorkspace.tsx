@@ -22,7 +22,7 @@ export default function EnterpriseWorkspace() {
     window.addEventListener("focus", refresh);
     return () => { unsubscribe(); window.removeEventListener("focus", refresh); };
   }, [refresh]);
-  return <>
+  return <div className="enterprise-workspace">
     <section className="mx-auto max-w-4xl px-6 pt-9 lg:px-0">
       {wallet && <button className="mb-3 text-sm text-cyan-300" onClick={() => signOut(firebaseAuth)}>Sign out</button>}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-cyan-400/25 bg-cyan-950/30 p-5">
@@ -45,5 +45,5 @@ export default function EnterpriseWorkspace() {
         </div>)}</details>}
     </section>
     {wallet && <ConvertClient enterprise={{balance: wallet.balance, translator: wallet.translator, refresh}} />}
-  </>;
+  </div>;
 }
