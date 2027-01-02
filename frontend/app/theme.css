@@ -10,9 +10,17 @@ html:not([data-theme="light"]) .enterprise-workspace {
   min-height: calc(100vh - 4rem);
   background: radial-gradient(ellipse 850px 600px at 50% 12rem, #0e2140, transparent), var(--background);
 }
-html:not([data-theme="light"]) .enterprise-workspace > .lipi-page {
+.enterprise-workspace .lipi-page {
   margin-top: 0;
+  padding-inline: 0;
+  min-height: 0;
   background: transparent;
+}
+.enterprise-workspace .lipi-page > .relative.max-w-4xl {
+  padding-block: 0;
+}
+.enterprise-workspace summary::-webkit-details-marker {
+  display: none;
 }
 
 :root[data-theme="light"] {

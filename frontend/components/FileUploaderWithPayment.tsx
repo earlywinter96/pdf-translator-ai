@@ -216,9 +216,9 @@ export default function FileUploaderWithPayment({ onJobCreated, sessionId, enter
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      <PageIntro title="Translate" accent="your PDF">
-        {enterprise ? "Check the credit cost before translating." : "Preview the first page for free with Sarvam AI. No sign-up required."}
-      </PageIntro>
+      {!enterprise && <PageIntro title="Translate" accent="your PDF">
+        Preview the first page for free with Sarvam AI. No sign-up required.
+      </PageIntro>}
 
       {/* File Upload */}
       <div
