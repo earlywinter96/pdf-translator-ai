@@ -549,13 +549,23 @@ async def razorpay_webhook(request: Request, background_tasks: BackgroundTasks):
         # Parse event
         event = await request.json()
         
+        if event.get("event") in {"payment.captured", "order.paid"}:
+            from .enterprise_live import captured_order, drain
+            from starlette.concurrency import run_in_threadpool
+            wallet = await run_in_threadpool(captured_order, event)
+            if wallet is not None:
+                background_tasks.add_task(drain, wallet)
+                return {"status": "ok"}
+
         # Process webhook in background
         background_tasks.add_task(handle_payment_webhook, event)
         
         return {"status": "ok"}
     
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"❌ Webhook processing failed: {e}")
+        logger.error("Webhook processing failed (%s)", type(e).__name__)
         raise HTTPException(500, "Webhook processing failed")
 
 

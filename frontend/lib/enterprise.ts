@@ -2,6 +2,7 @@ const api = process.env.NEXT_PUBLIC_API_BASE || "https://lipitranslate-api-50068
 
 export type Wallet = {
   balance: number;
+  grants?: { label: string; remaining: number; valid_until: string | null }[];
   live: boolean;
   translator: boolean;
   history: { label: string; delta: number; created: string }[];

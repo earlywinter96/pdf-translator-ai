@@ -31,6 +31,11 @@ export default function EnterpriseWorkspace() {
         </div>
         <Link href="/enterprise/plans" className="rounded-lg border border-cyan-400/40 px-4 py-2 text-cyan-200 hover:bg-cyan-400/10">Add credits</Link>
       </div>
+      {wallet?.grants?.map((grant, index) => (
+        <p key={index} className="mt-2 text-sm text-gray-300">
+          {grant.label} · {grant.remaining} remaining{grant.valid_until && ` · Valid through ${grant.valid_until} IST`}
+        </p>
+      ))}
       {error && <button className="mt-2 text-rose-200" onClick={refresh}>Couldn’t load balance. Retry</button>}
       {wallet && <details className="mt-3 text-sm text-gray-300"><summary className="cursor-pointer text-cyan-200">Credit history</summary>
         {!wallet.history.length && <p className="mt-2">No activity yet.</p>}

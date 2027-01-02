@@ -92,3 +92,77 @@ class EnterpriseLive(unittest.IsolatedAsyncioTestCase):
             pdf.new_page().insert_text((30, 50), "Sample")
             pdf.new_page()
             self.assertEqual(api.quote(pdf.tobytes()), dict(pages=2, cost=3, scans=1))
+
+    def test_founder_lifecycle(self):
+        from app.enterprise_email import credit_message, WORKSPACE
+        from app.enterprise_events import alert, ENTERPRISE_OWNER
+        for _ in range(2):
+            api.activate(self.wallet)
+        self.assertEqual(self.wallet.rows[self.wallet]["balance"], 3)
+        for _ in range(2):
+            api.credit(self.wallet, self.ref, self.payment)
+        for key, expected in [("signup", ["3 free credits", "30 days"]),
+                              ("order_123", ["₹299", "53 credits", "40 paid", "10 bonus", "pay_123", "12 months"])]:
+            event = self.wallet.rows["notifications", key + "_email"]
+            msg = credit_message("test@example.org", ENTERPRISE_OWNER, event["kind"], event["data"])
+            for part in msg.iter_parts():
+                for text in expected + [WORKSPACE]:
+                    self.assertIn(text, part.get_content())
+            self.assertEqual(msg["To"], ENTERPRISE_OWNER)
+        ref = Mock()
+        ref.get.side_effect = lambda transaction: SimpleNamespace(to_dict=lambda: self.wallet.rows.get(ref))
+        job, _ = api.reserve(self.wallet, ref, dict(cost=4, pages=2))
+        for _ in range(2):
+            api.settle(self.wallet, ref, True)
+            api.activate(self.wallet)
+        usage = self.wallet.rows["notifications", job + "_telegram"]
+        fields = alert("usage", usage["data"])[1]
+        self.assertEqual((fields["Free credits used"], fields["Pack credits used"], fields["Balance"]), (3, 1, 49))
+        self.assertEqual(self.wallet.rows[self.wallet]["balance"], 49)
+
+    def test_expiry_and_failed_job(self):
+        api.activate(self.wallet)
+        api.credit(self.wallet, self.ref, self.payment)
+        free, pack = self.wallet.rows[self.wallet]["lots"]
+        ref = Mock()
+        ref.get.side_effect = lambda transaction: SimpleNamespace(to_dict=lambda: self.wallet.rows.get(ref))
+        job, _ = api.reserve(self.wallet, ref, dict(cost=5, pages=3))
+        with patch.object(api, "now", return_value=free["expires"]):
+            api.settle(self.wallet, ref, False)
+            api.activate(self.wallet)
+            self.assertEqual(self.wallet.rows[self.wallet]["balance"], 50)
+            self.assertNotIn(("notifications", job + "_telegram"), self.wallet.rows)
+        with patch.object(api, "now", return_value=pack["expires"]):
+            api.activate(self.wallet)
+            self.assertEqual(self.wallet.rows[self.wallet]["balance"], 0)
+
+    def test_webhook_and_checkout_share_grant(self):
+        from app.enterprise_events import ENTERPRISE_OWNER
+        auth, db = Mock(), Mock()
+        auth.get_user_by_email.return_value = SimpleNamespace(email=ENTERPRISE_OWNER, uid="uid",
+                                                             email_verified=True, disabled=False)
+        wallet = db.collection.return_value.document.return_value
+        wallet.get.side_effect = self.wallet.get
+        wallet.collection.side_effect = lambda name: SimpleNamespace(document=lambda key:
+            self.ref if name == "orders" else (name, key))
+        event = {"event": "payment.captured", "payload": {"payment": {"entity": self.payment}}}
+        with patch("app.main._firebase_services", return_value=(auth, db)), patch.object(api, "live", return_value=True), patch.object(api, "razorpay_client") as client:
+            client.payment.fetch.return_value = self.payment
+            self.assertIs(api.captured_order(event), wallet)
+            self.assertFalse(api.credit(wallet, self.ref, self.payment))
+            self.assertIs(api.captured_order(event), wallet)
+            self.assertEqual(self.wallet.rows[wallet]["balance"], 50)
+
+    async def test_notifications_retry_separately(self):
+        from app import enterprise_events as events
+        api.activate(self.wallet)
+        for channel in ["telegram", "email"]:
+            ref = Mock()
+            self.wallet.rows[ref] = self.wallet.rows["notifications", "signup_" + channel]
+            ref.get.side_effect = lambda transaction: SimpleNamespace(to_dict=lambda: self.wallet.rows[ref])
+            ref.update.side_effect = lambda data: self.wallet.update(ref, data)
+            with patch.object(events, "notify_telegram", return_value=True) as bot, patch.object(events, "send_message") as mail, patch.dict("os.environ", ENTERPRISE_SMTP_FROM="test@example.org"):
+                await events.deliver(ref)
+                await events.deliver(ref)
+                self.assertEqual((bot.call_count, mail.call_count), (1, 0) if channel == "telegram" else (0, 1))
+                self.assertFalse(self.wallet.rows[ref]["pending"])

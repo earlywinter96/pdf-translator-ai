@@ -308,6 +308,7 @@ class SiteErrorEvent(BaseModel):
 
 
 from app import enterprise_otp
+from app.enterprise_events import ENTERPRISE_OWNER
 from app.payment.enterprise_live import router as enterprise_router
 
 app.include_router(enterprise_router)
@@ -343,7 +344,7 @@ def enterprise_verify(body: enterprise_otp.Verification):
 def _enterprise_owner(claims: dict) -> bool:
     return (
         claims.get("email_verified") is True
-        and (claims.get("email") or "").strip().lower() == "founder@lipitranslate.in"
+        and (claims.get("email") or "").strip().lower() == ENTERPRISE_OWNER
     )
 
 
@@ -364,6 +365,7 @@ class EnterpriseWaitlistRequest(BaseModel):
 @app.post("/api/enterprise/waitlist")
 async def register_enterprise_waitlist(
     payload: EnterpriseWaitlistRequest,
+    background_tasks: BackgroundTasks,
     authorization: str | None = Header(default=None),
 ):
     """Register an authenticated Google user for the Enterprise launch.
@@ -397,12 +399,16 @@ async def register_enterprise_waitlist(
     firestore_client.collection("enterprise_waitlist").document(user_id).set(record, merge=True)
     # Routine signup notifications belong in Telegram; failures must never
     # block the authenticated response or the owner preview redirect.
-    asyncio.create_task(notify_telegram("LipiTranslate Enterprise signup", {
-        "Email": email,
-        "Source": payload.source,
-        "Owner preview": "Yes" if record["owner_preview"] else "No",
-        "Status": "Email stored for launch updates",
-    }))
+    if record["owner_preview"]:
+        from app.payment.enterprise_live import activate, drain
+        from starlette.concurrency import run_in_threadpool
+        wallet = firestore_client.collection("enterprise_wallets").document(user_id)
+        await run_in_threadpool(activate, wallet)
+        background_tasks.add_task(drain, wallet)
+    else:
+        background_tasks.add_task(notify_telegram, "LipiTranslate Enterprise waitlist", {
+            "Email": email, "Source": payload.source, "Status": "Email stored for launch updates",
+        })
     return {
         "registered": True,
         "email_stored": True,

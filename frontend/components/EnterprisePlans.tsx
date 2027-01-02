@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
@@ -61,7 +62,10 @@ export default function EnterprisePlans() {
       <header className="my-10 text-center">
         <p className="text-xs font-semibold tracking-widest text-cyan-300">OWNER PREVIEW · NEW YEAR OFFER</p>
         <h1 className="mt-3 text-3xl font-bold text-white sm:text-4xl">Enterprise translation packs</h1>
-        <p className="mt-4 text-gray-300">Choose a prepaid pack for your workspace. All totals include bonus credits.</p>
+        <p className="mt-4 text-gray-300">Packs include bonus credits and are valid for 12 months. Free signup credits are valid for 30 days.</p>
+        {catalog.balance > 0 && <Link className="mt-4 inline-block font-semibold text-cyan-300 underline" href="/enterprise/workspace">
+          Open workspace · {catalog.balance} credits available →
+        </Link>}
       </header>
       <section aria-label="Translation packs" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {catalog.plans.map((item, index) => (

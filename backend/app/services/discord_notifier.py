@@ -19,7 +19,7 @@ def _is_error_event(title: str) -> bool:
     return any(word in value for word in ("error", "failed", "failure", "exception", "unavailable"))
 
 
-async def notify_telegram(title: str, fields: Mapping[str, str | int]) -> None:
+async def notify_telegram(title: str, fields: Mapping[str, str | int]) -> bool:
     """Send routine operational notifications to the owner's Telegram bot."""
     global _missing_telegram_warned
     token = os.getenv("TELEGRAM_BOT_TOKEN")
@@ -28,7 +28,8 @@ async def notify_telegram(title: str, fields: Mapping[str, str | int]) -> None:
         if not _missing_telegram_warned:
             logger.error("Telegram notifications disabled: TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID are not configured")
             _missing_telegram_warned = True
-        return
+        return False
+    delivered = True
     lines = [title] + [f"{name}: {value}" for name, value in fields.items()]
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
@@ -38,9 +39,12 @@ async def notify_telegram(title: str, fields: Mapping[str, str | int]) -> None:
                     json={"chat_id": chat_id, "text": "\n".join(lines)},
                 )
                 if response.is_error:
+                    delivered = False
                     logger.error("Telegram notification rejected for chat %s (%s): %s", chat_id, response.status_code, response.text[:300])
     except Exception as exc:
-        logger.warning("Telegram notification failed: %s", exc)
+        logger.warning("Telegram notification failed: %s", type(exc).__name__)
+        return False
+    return delivered
 
 
 async def notify_discord(title: str, fields: Mapping[str, str | int]) -> None:

@@ -41,6 +41,10 @@ def digest(value):
 
 def deliver(email, code):
     msg = sign_in_message(os.environ["ENTERPRISE_SMTP_FROM"], email, code)
+    send_message(msg)
+
+
+def send_message(msg):
     with smtplib.SMTP(os.environ["ENTERPRISE_SMTP_HOST"], int(os.getenv("ENTERPRISE_SMTP_PORT", "587")), timeout=10) as client:
         client.starttls(context=ssl.create_default_context())
         client.login(os.environ["ENTERPRISE_SMTP_USER"], os.environ["ENTERPRISE_SMTP_PASSWORD"])

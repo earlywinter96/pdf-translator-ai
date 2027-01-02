@@ -1,7 +1,9 @@
 """Founder-only Enterprise purchases and credit-funded PDF jobs."""
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+from starlette.concurrency import run_in_threadpool
+from app.enterprise_events import enqueue, drain, IST
 from pathlib import Path
 
 import fitz
@@ -15,7 +17,7 @@ from .payment_service import razorpay_client
 router = APIRouter(prefix="/api/enterprise")
 
 
-async def owner(response: Response, authorization: str | None = Header(None)):
+async def owner(response: Response, authorization: str | None = Header(None), background_tasks: BackgroundTasks = None):
     from app import main
 
     response.headers["Cache-Control"] = "private, no-store"
@@ -25,7 +27,10 @@ async def owner(response: Response, authorization: str | None = Header(None)):
     _, db = main._firebase_services()
     if db is None:
         raise HTTPException(503, "Enterprise account unavailable")
-    return db.collection("enterprise_wallets").document(claims["uid"])
+    wallet = db.collection("enterprise_wallets").document(claims["uid"])
+    await run_in_threadpool(activate, wallet)
+    background_tasks.add_task(drain, wallet)
+    return wallet
 
 
 def now():
@@ -39,14 +44,79 @@ def atomic(operation):
     return firestore.transactional(operation)(db.transaction())
 
 
-def post_entry(tx, wallet, key, label, delta):
-    balance = (wallet.get(transaction=tx).to_dict() or {}).get("balance", 0) + delta
-    if balance < 0:
+def active_lots(data, at):
+    if "lots" not in data and data.get("balance", 0):
+        return [dict(key="legacy", label="Previous balance", remaining=data["balance"], expires=None)]
+    return [dict(lot) for lot in data.get("lots", [])
+            if lot["remaining"] and (not lot["expires"] or lot["expires"] > at)]
+
+
+def balance(lots):
+    return sum(lot["remaining"] for lot in lots)
+
+
+def grant(key, label, amount, at):
+    start = at.astimezone(IST).replace(hour=0, minute=0, second=0, microsecond=0)
+    if key == "signup":
+        end = start + timedelta(days=30)
+    else:
+        try:
+            end = start.replace(year=start.year + 1)
+        except ValueError:  # Leap day
+            end = start.replace(year=start.year + 1, month=3, day=1)
+    return dict(key=key, label=label, remaining=amount, start=start, expires=end)
+
+
+def post_entry(tx, wallet, key, label, delta, additions=None):
+    at = now()
+    data = wallet.get(transaction=tx).to_dict() or {}
+    lots = active_lots(data, at)
+    expired = data.get("balance", 0) - balance(lots)
+    if key == "signup" and data.get("welcomed"):
+        if not expired:
+            return
+        delta = 0
+    if balance(lots) + delta < 0:
         raise HTTPException(402, "Not enough credits. Choose another pack.")
-    tx.set(wallet, {"balance": balance}, merge=True)
-    tx.create(wallet.collection("ledger").document(key),
-              {"label": label, "delta": delta, "created": now()})
-    return balance
+    used = []
+    if delta < 0:
+        needed = -delta
+        for lot in sorted(lots, key=lambda x: x["expires"] or datetime.max.replace(tzinfo=timezone.utc)):
+            take = min(needed, lot["remaining"])
+            used.append({**lot, "remaining": take})
+            lot["remaining"] -= take
+            needed -= take
+            if not needed:
+                break
+    elif delta:
+        for extra in additions or [grant(key, label, delta, at)]:
+            if extra.get("expires") and extra["expires"] <= at:
+                expired += extra["remaining"]
+                continue
+            match = next((lot for lot in lots if lot["key"] == extra["key"]), None)
+            if match:
+                match["remaining"] += extra["remaining"]
+            else:
+                lots.append(extra)
+    lots = active_lots({"lots": lots}, at)
+    tx.set(wallet, {"lots": lots, "balance": balance(lots),
+                    "welcomed": data.get("welcomed", False) or key == "signup"}, merge=True)
+    if expired:
+        tx.create(wallet.collection("ledger").document("expiry_" + uuid.uuid4().hex),
+                  {"label": "Credits expired", "delta": -expired, "created": at})
+    if delta:
+        tx.create(wallet.collection("ledger").document(key),
+                  {"label": label, "delta": delta, "created": at})
+    if delta:
+        return dict(lots=lots, balance=balance(lots), created=at, used=used)
+
+
+def activate(wallet):
+    def apply(tx):
+        result = post_entry(tx, wallet, "signup", "Free signup credits", 3)
+        if result:
+            enqueue(tx, wallet, "signup", "signup", result)
+    atomic(apply)
 
 
 def live():
@@ -71,8 +141,12 @@ def account(wallet=Depends(owner)):
         elif job.get("status") == "failed" or (now() - row["created"]).total_seconds() > 3600:
             settle(wallet, pending.reference, False)
     history = wallet.collection("ledger").order_by("created", direction="DESCENDING").limit(20)
+    lots = active_lots(wallet.get().to_dict() or {}, now())
     return {**preview_catalog(), "live": live(), "translator": translator(),
-            "balance": (wallet.get().to_dict() or {}).get("balance", 0),
+            "balance": balance(lots),
+            "grants": [{"label": lot["label"], "remaining": lot["remaining"],
+                        "valid_until": (lot["expires"].astimezone(IST) - timedelta(days=1)).strftime("%d %b %Y")
+                        if lot["expires"] else None} for lot in lots],
             "history": [doc.to_dict() for doc in history.stream()]}
 
 
@@ -120,7 +194,9 @@ def credit(wallet, ref, payment):
             raise HTTPException(409, "Payment not confirmed. Check payment status before paying again.")
         if row["paid"]:
             return False
-        post_entry(tx, wallet, ref.id, f"{row['name']} · ₹{row['amount_paise']//100}", row["credits"])
+        result = post_entry(tx, wallet, ref.id, row["name"] + " pack", row["credits"])
+        enqueue(tx, wallet, ref.id, "payment", dict(result, name=row["name"], amount=row["amount_paise"] // 100,
+                payment_id=payment["id"], base=row["base"], bonus=row["bonus"], credits=row["credits"]))
         tx.update(ref, {"paid": True, "payment_id": payment["id"]})
         return True
     return atomic(apply)
@@ -186,8 +262,8 @@ def reserve(wallet, ref, details):
                 raise HTTPException(409, "Credits returned. Select the file again to retry.")
             return previous["job"], False
         job = str(uuid.uuid4())
-        post_entry(tx, wallet, job, f"Translation · {details['pages']} page(s)", -details["cost"])
-        tx.create(ref, {"job": job, "state": "pending", "created": now(), **details})
+        result = post_entry(tx, wallet, job, f"Translation · {details['pages']} page(s)", -details["cost"])
+        tx.create(ref, {"allocations": result["used"], "job": job, "state": "pending", "created": now(), **details})
         return job, True
     return atomic(apply)
 
@@ -197,8 +273,16 @@ def settle(wallet, ref, success):
         row = ref.get(transaction=tx).to_dict()
         if row["state"] != "pending":
             return
-        if not success:
-            post_entry(tx, wallet, "return_" + row["job"], "Translation credits returned", row["cost"])
+        allocations = row.get("allocations") or [dict(key="legacy", label="Previous balance",
+                                                       remaining=row["cost"], expires=None)]
+        if success:
+            lots = active_lots(wallet.get(transaction=tx).to_dict() or {}, now())
+            free = sum(a["remaining"] for a in allocations if a["key"] == "signup")
+            enqueue(tx, wallet, row["job"], "usage", dict(free=free, paid=row["cost"] - free,
+                    pages=row["pages"], balance=balance(lots), created=now()))
+        else:
+            post_entry(tx, wallet, "return_" + row["job"], "Translation credits returned",
+                       row["cost"], allocations)
         tx.update(ref, {"state": "done" if success else "returned"})
     atomic(apply)
 
@@ -210,6 +294,7 @@ async def run(wallet, ref, job, path, source, target, pages, mode):
     finally:
         result = main.get_job(job) or {}
         settle(wallet, ref, result.get("status") == "completed" and result.get("generated_page_count") == pages)
+        await drain(wallet)
 
 
 @router.post("/translate")
@@ -247,3 +332,37 @@ def translate(background_tasks: BackgroundTasks, file: UploadFile, source: str =
             settle(wallet, ref, False)
             raise
     return {**details, "job_id": job}
+
+
+def captured_order(event):
+    """Only reconcile a signed event against an existing founder order."""
+    from app.main import _firebase_services, _enterprise_owner
+    from app.enterprise_events import ENTERPRISE_OWNER
+    import re
+
+    if event.get("event") not in {"payment.captured", "order.paid"} or not live():
+        return None
+    payment = event.get("payload", {}).get("payment", {}).get("entity", {})
+    oid = payment.get("order_id") or ""
+    if not re.fullmatch(r"order_[A-Za-z0-9]+", oid):
+        return None
+    auth, db = _firebase_services()
+    try:
+        user = auth.get_user_by_email(ENTERPRISE_OWNER)
+    except auth.UserNotFoundError:
+        return None
+    if user.disabled or not _enterprise_owner({"email": user.email, "email_verified": user.email_verified}):
+        return None
+    wallet = db.collection("enterprise_wallets").document(user.uid)
+    ref = wallet.collection("orders").document(oid)
+    order_row = ref.get().to_dict()
+    if not order_row:
+        return None
+    if order_row["paid"]:
+        return wallet
+    # Confirm current capture/refund state with the live merchant account.
+    current = razorpay_client.payment.fetch(payment["id"], timeout=10)
+    if current.get("id") != payment["id"]:
+        raise HTTPException(409, "Payment mismatch")
+    credit(wallet, ref, current)
+    return wallet
